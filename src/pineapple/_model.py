@@ -213,12 +213,20 @@ class Array(Object):
             self._length = length
             return
         super()._set(key, value)
+        self._update_length(key)
+
+    def _define(self, key, value, getter, setter, attributes):
+        super()._define(key, value, getter, setter, attributes)
+        self._update_length(key)
+
+    def _update_length(self, key):
         name = _key(key)
         if (
             isinstance(name, str)
             and name.isdecimal()
             and str(int(name)) == name
             and int(name) < 2**32 - 1
+            and name in self._properties
         ):
             self._length = max(self._length, int(name) + 1)
 
@@ -375,22 +383,18 @@ class _Binary(Object):
         else:
             super().__setitem__(key, value)
 
-    def _get(self, key):
-        if key == "length":
-            return len(self)
-        if key == "byteLength":
-            return self.view.nbytes
-        if key == "byteOffset":
-            return self._offset
-        if key == "buffer":
-            return self._arraybuffer
-        if str(key).isdecimal() and int(key) < len(self):
-            return self[int(key)]
-        return super()._get(key)
+    def _find(self, key):
+        name = _key(key)
+        if name in ("length", "byteLength", "byteOffset", "buffer"):
+            return _Property(getattr(self, name), attributes=0)
+        if isinstance(name, str) and name.isdecimal() and int(name) < len(self):
+            return _Property(self[int(name)], attributes=3)
+        return super()._find(key)
 
     def _set(self, key, value):
-        if str(key).isdecimal() and int(key) < len(self):
-            self[int(key)] = value
+        name = _key(key)
+        if isinstance(name, str) and name.isdecimal() and int(name) < len(self):
+            self[int(name)] = value
         else:
             super()._set(key, value)
 

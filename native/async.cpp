@@ -443,8 +443,9 @@ napi_status napi_add_async_cleanup_hook(napi_env env, napi_async_cleanup_hook ho
 
 napi_status napi_remove_async_cleanup_hook(napi_async_cleanup_hook_handle handle) {
     if (!handle) return napi_invalid_arg;
+    auto env = handle->env;
     if (handle->removed.exchange(true)) return napi_invalid_arg;
-    return status(handle->env, napi_ok);
+    return status(env, napi_ok);
 }
 
 void pineapple::shutdown_async(napi_env env) {

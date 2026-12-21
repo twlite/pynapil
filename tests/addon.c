@@ -73,6 +73,46 @@ static napi_value text_roundtrip(napi_env env, napi_callback_info info) {
     return result;
 }
 
+static napi_value utf8(napi_env env, napi_callback_info info) {
+    napi_value arg, result;
+    size_t argc = 1, length;
+    CHECK(napi_get_cb_info(env, info, &argc, &arg, NULL, NULL));
+    CHECK(napi_get_value_string_utf8(env, arg, NULL, 0, &length));
+    char* bytes = malloc(length + 1);
+    if (!bytes) return NULL;
+    napi_status ret = napi_get_value_string_utf8(env, arg, bytes, length + 1, &length);
+    if (ret == napi_ok) ret = napi_create_buffer_copy(env, length, bytes, NULL, &result);
+    free(bytes);
+    CHECK(ret);
+    return result;
+}
+
+static napi_value latin1(napi_env env, napi_callback_info info) {
+    napi_value arg, result;
+    size_t argc = 1, length;
+    CHECK(napi_get_cb_info(env, info, &argc, &arg, NULL, NULL));
+    CHECK(napi_get_value_string_latin1(env, arg, NULL, 0, &length));
+    char* bytes = malloc(length + 1);
+    if (!bytes) return NULL;
+    napi_status ret = napi_get_value_string_latin1(env, arg, bytes, length + 1, &length);
+    if (ret == napi_ok) ret = napi_create_buffer_copy(env, length, bytes, NULL, &result);
+    free(bytes);
+    CHECK(ret);
+    return result;
+}
+
+static napi_value detach(napi_env env, napi_callback_info info) {
+    napi_value view, buffer, result;
+    size_t argc = 1;
+    bool detached;
+    CHECK(napi_get_cb_info(env, info, &argc, &view, NULL, NULL));
+    CHECK(napi_get_typedarray_info(env, view, NULL, NULL, NULL, &buffer, NULL));
+    CHECK(napi_detach_arraybuffer(env, buffer));
+    CHECK(napi_is_detached_arraybuffer(env, buffer, &detached));
+    CHECK(napi_get_boolean(env, detached, &result));
+    return result;
+}
+
 static napi_value scopes(napi_env env, napi_callback_info info) {
     (void)info;
     napi_escapable_handle_scope scope;
@@ -267,6 +307,9 @@ NAPI_MODULE_INIT() {
         {"callPython", NULL, call_python, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"valueTypes", NULL, value_types, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"textRoundtrip", NULL, text_roundtrip, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+        {"utf8", NULL, utf8, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+        {"latin1", NULL, latin1, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+        {"detach", NULL, detach, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"scopes", NULL, scopes, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"bigint", NULL, bigint, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"view", NULL, view, NULL, NULL, NULL, napi_default_jsproperty, NULL},

@@ -59,6 +59,20 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(list(self.addon.echo([1, 2, 3])), [1, 2, 3])
         self.assertEqual(self.addon.echo({"x": [2]}).x[0], 2)
 
+    def test_string_encodings(self):
+        self.assertEqual(bytes(self.addon.utf8("🍍")), "🍍".encode())
+        self.assertEqual(bytes(self.addon.utf8("\ud800")), b"\xef\xbf\xbd")
+        self.assertEqual(bytes(self.addon.latin1("🍍")), bytes([0x3C, 0x4D]))
+
+    def test_detachment(self):
+        view = self.addon.view()
+        exported = memoryview(view)
+        self.assertEqual(view.byteLength, 3)
+        self.assertTrue(self.addon.detach(view))
+        self.assertEqual(bytes(view), b"")
+        self.assertEqual(view.byteOffset, 0)
+        self.assertEqual(bytes(exported), bytes([42, 17, 0]))
+
     def test_exception_identity(self):
         with self.assertRaises(TypeError) as caught:
             self.addon.add(1)

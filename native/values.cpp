@@ -46,23 +46,40 @@ napi_status get_string(napi_env env, napi_value value, void* buffer, size_t size
     REQUIRE(env, buffer || result);
     if (!PyUnicode_Check(object)) return status(env, napi_string_expected);
     Ref bytes;
-    if (encoding == 2) {
+    if (encoding == 2 || encoding == 1) {
 #if PY_BIG_ENDIAN
-        bytes = Ref(PyUnicode_AsEncodedString(object, "utf-16-be", "surrogatepass"));
+        constexpr const char* utf16_encoding = "utf-16-be";
+        constexpr size_t low_byte = 1;
 #else
-        bytes = Ref(PyUnicode_AsEncodedString(object, "utf-16-le", "surrogatepass"));
+        constexpr const char* utf16_encoding = "utf-16-le";
+        constexpr size_t low_byte = 0;
 #endif
-    } else if (encoding == 1) {
-        const auto count = PyUnicode_GetLength(object);
-        bytes = Ref(PyBytes_FromStringAndSize(nullptr, count));
-        if (bytes) {
-            for (Py_ssize_t i = 0; i < count; ++i) {
-                PyBytes_AS_STRING(bytes.get())[i] =
-                    static_cast<char>(PyUnicode_ReadChar(object, i) & 255);
+        Ref utf16(PyUnicode_AsEncodedString(object, utf16_encoding, "surrogatepass"));
+        if (!utf16) return failed(env);
+        if (encoding == 2) {
+            bytes = std::move(utf16);
+        } else {
+            const auto count = PyBytes_GET_SIZE(utf16.get()) / 2;
+            bytes = Ref(PyBytes_FromStringAndSize(nullptr, count));
+            if (bytes) {
+                for (Py_ssize_t i = 0; i < count; ++i) {
+                    PyBytes_AS_STRING(bytes.get())[i] =
+                        PyBytes_AS_STRING(utf16.get())[i * 2 + low_byte];
+                }
             }
         }
     } else {
-        bytes = Ref(PyUnicode_AsEncodedString(object, "utf-8", "replace"));
+        bytes = Ref(PyUnicode_AsUTF8String(object));
+        if (!bytes && PyErr_ExceptionMatches(PyExc_UnicodeEncodeError)) {
+            PyErr_Clear();
+            Ref utf16(PyUnicode_AsEncodedString(object, "utf-16-le", "surrogatepass"));
+            int order = -1;
+            Ref replaced(utf16 ? PyUnicode_DecodeUTF16(PyBytes_AS_STRING(utf16.get()),
+                                                       PyBytes_GET_SIZE(utf16.get()), "replace",
+                                                       &order)
+                               : nullptr);
+            if (replaced) bytes = Ref(PyUnicode_AsUTF8String(replaced.get()));
+        }
     }
     if (!bytes) return failed(env);
     size_t unit = encoding == 2 ? 2 : 1;

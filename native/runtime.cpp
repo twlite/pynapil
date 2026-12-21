@@ -24,6 +24,7 @@ auto& tasks = *new std::deque<Task>;
 std::atomic<uintptr_t> next_handle{1};
 thread_local napi_addon_register_func legacy_registration = nullptr;
 PyObject* model_module = nullptr;
+bool shutting_down = false;
 
 void destroy_function(PyObject* capsule) {
     delete static_cast<Function*>(PyCapsule_GetPointer(capsule, "pineapple.function"));
@@ -36,6 +37,10 @@ void destroy_finalizer(PyObject* capsule) {
 PyObject* invoke(PyObject*, PyObject* args) {
     PyObject *capsule, *receiver, *argv, *target;
     if (!PyArg_ParseTuple(args, "OOOO", &capsule, &receiver, &argv, &target)) {
+        return nullptr;
+    }
+    if (!PyTuple_Check(argv)) {
+        PyErr_SetString(PyExc_TypeError, "Native arguments must be a tuple");
         return nullptr;
     }
     auto* function = static_cast<Function*>(PyCapsule_GetPointer(capsule, "pineapple.function"));
@@ -76,6 +81,10 @@ PyObject* finalizer_call(PyObject*, PyObject* capsule) {
 }
 
 PyObject* load(PyObject*, PyObject* arg) {
+    if (shutting_down) {
+        PyErr_SetString(PyExc_RuntimeError, "Pineapple is shutting down");
+        return nullptr;
+    }
     const char* filename = PyUnicode_AsUTF8(arg);
     if (!filename) return nullptr;
 
@@ -131,7 +140,8 @@ PyObject* load(PyObject*, PyObject* arg) {
 PyObject* poll(PyObject*, PyObject* arg) {
     const auto limit = PyLong_AsSize_t(arg);
     if (PyErr_Occurred()) return nullptr;
-    for (auto env : environments()) {
+    const auto loaded = environments();
+    for (auto env : loaded) {
         if (env->owner == std::this_thread::get_id() && !env->closing) {
             Frame frame(env);
             poll_uv(env);
@@ -144,6 +154,7 @@ PyObject* poll(PyObject*, PyObject* arg) {
 }
 
 PyObject* shutdown(PyObject*, PyObject*) {
+    shutting_down = true;
     for (auto it = environments().rbegin(); it != environments().rend(); ++it) {
         auto env = *it;
         if (env->owner != std::this_thread::get_id() || env->closing.exchange(true)) continue;
