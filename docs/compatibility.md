@@ -22,7 +22,7 @@ behavior or coverage of every upstream test.
 | Memory | Buffer, ArrayBuffer, typed arrays, DataView, native and external backing memory, detachment |
 | Async | Deferred promises, worker pool, cancellation, callback scopes, thread-safe functions, Python context variables |
 | Lifecycle | Instance data, cleanup hooks, async cleanup hooks |
-| libuv | Real dynamically loaded libuv, per-addon event loop, nonblocking polling |
+| libuv | Native loop emulation, timers, async notifications, work requests, file descriptor polling |
 | Script execution | Unsupported; `napi_run_script()` returns `napi_cannot_run_js` |
 
 ## Tested native packages
@@ -35,6 +35,10 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@napi-rs/canvas-linux-x64-gnu` | 1.2.1 | Canvas and 2D context, drawing, pixel data, sync and async PNG encoding |
 | `@node-rs/xxhash-linux-x64-gnu` | 1.7.8 | Hashing byte buffers to Number and BigInt |
 | `@node-rs/bcrypt-linux-x64-gnu` | 2.0.0 | Sync and async password hashing and verification |
+| `@swc/core-linux-x64-gnu` | 1.16.32 | Sync and concurrent async TypeScript transformation |
+| `@serialport/bindings-cpp` | 13.0.1 | Native `Poller` on a Unix pseudoterminal |
+| `@parcel/watcher-linux-x64-glibc` | 2.6.0 | Filesystem snapshots, event diffs, live subscription and unsubscription |
+| `@img/sharp-linux-x64` | 0.35.6 | Async PNG metadata extraction using its libvips dependency |
 
 Linux x86-64 with CPython 3.12 has been tested locally. The CI matrix is configured
 for Linux and macOS on CPython 3.12, 3.13, and 3.14. Windows support is not
@@ -70,18 +74,38 @@ still require behavior Pineapple does not provide.
 
 ## libuv
 
-Pineapple loads libuv dynamically if available. Install the system libuv
-shared library, or specify its absolute path using `PINEAPPLE_LIBUV` before
-loading an addon. On Debian or Ubuntu, install the appropriate `libuv1`
-runtime package; on macOS, install libuv through Homebrew.
+Pineapple provides its own native loop. It does not install, link, or dynamically
+load libuv. The vendored headers are from libuv v1.51.0
+(`5152db2cbfeb5582e9c27c5ea1dba2cd9e10759b`) and are used only to define the
+public ABI.
 
-`napi_get_uv_event_loop()` returns a real initialized `uv_loop_t` for the addon.
-`poll()` drives it using `UV_RUN_NOWAIT`. When libuv is missing, the function
-returns `napi_generic_failure` rather than returning a fake pointer.
+Implemented functionality:
 
-An addon that calls `uv_default_loop()` instead of querying its environment's
-loop does not automatically receive Pineapple's loop. Addons are responsible for
-closing their own libuv handles.
+- Per-addon loops and `uv_default_loop()` during native callbacks.
+- Standalone loops created with `uv_loop_init()` or `uv_loop_new()`.
+- One-shot and repeating timers, async notifications, idle/prepare/check phases.
+- `uv_poll_*` file descriptor readiness, implemented using POSIX polling.
+- `uv_queue_work()`, cancellation of queued requests, and owner-thread completion.
+- Deferred close, handle references, loop liveness, walk, time and size queries.
+- POSIX mutexes, reader/writer locks, condition variables, thread creation/join,
+  thread-local keys, once, and common error helpers.
+
+Managed loops run when Python calls `poll()` or awaits a native promise, including
+unreferenced handles with pending events. Standalone loops can be driven using
+`uv_run()`. There is no event loop file descriptor, and standalone blocking
+scheduling and phase ordering have not been exhaustively compared with libuv.
+
+This is a subset, not a replacement for every libuv API. Native socket/pipe
+creation, streams, filesystem requests and watchers, DNS, processes, signals,
+semaphores, and other unimplemented libuv symbols are not provided. The
+filesystem watcher package above uses its own native backend, not libuv
+filesystem watchers. Addons that import unsupported symbols will fail to load.
+
+The loop and handle storage is only for Pineapple's ABI functions. Do not pass
+it to a separately linked libuv implementation or access its private fields.
+Addons must close their own handles; pending close callbacks and work requests
+are drained at shutdown. No loop is returned by `uv_default_loop()` outside a
+Pineapple native callback.
 
 ## Reporting compatibility
 

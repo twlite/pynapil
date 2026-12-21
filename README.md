@@ -4,7 +4,8 @@ Pineapple loads Node-API native addons directly into CPython. It resolves the
 Node-API C symbols that a `.node` library imports and maps the values returned
 by its native functions to Python objects.
 
-No Node.js process, JavaScript engine, or recompilation of the addon is required.
+No Node.js process, JavaScript engine, libuv installation, or recompilation of
+the addon is required.
 
 ## Installation
 
@@ -80,8 +81,13 @@ Node.js. In particular, Pineapple does not execute JavaScript. Addons which use
 `napi_run_script()`, import V8 internals, or rely on the JavaScript side of an
 npm package may not work. There is no npm module loader.
 
-The test suite includes actual precompiled canvas, xxHash, and bcrypt addons,
-as well as C fixtures compiled against the upstream Node-API headers.
+Pineapple implements the libuv addon ABI for timers, async notifications,
+worker requests, file descriptor readiness, and handle lifecycle. No libuv
+shared library is loaded.
+
+The integration tests load precompiled canvas, xxHash, bcrypt, SWC, SerialPort,
+Parcel watcher, and sharp addons. See the [examples](examples/) for native image
+processing, TypeScript transpilation, hashing, file watching, and polling.
 
 See [compatibility](docs/compatibility.md) for the supported features and
 remaining differences, and [development](docs/development.md) for build and
@@ -95,4 +101,4 @@ only addons you trust. Pineapple does not provide a sandbox.
 
 ## License
 
-MIT. The vendored Node-API headers remain under their original Node.js license.
+MIT. The vendored Node-API and libuv headers remain under their original licenses.

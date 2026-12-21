@@ -158,6 +158,10 @@ napi_status settle(napi_env env, napi_deferred deferred, napi_value value, bool 
 
 } // namespace
 
+void pineapple::submit_native_work(std::function<void()> task) {
+    pool().submit(std::move(task));
+}
+
 napi_status napi_create_promise(napi_env env, napi_deferred* deferred, napi_value* promise) {
     ENTER(env);
     REQUIRE(env, deferred && promise);
@@ -281,7 +285,7 @@ napi_status napi_queue_async_work(napi_env env, napi_async_work handle) {
     REQUIRE(env, env && work && work->env == env && !env->closing);
     int idle = 0;
     REQUIRE(env, work->state.compare_exchange_strong(idle, 1));
-    pool().submit([work] {
+    submit_native_work([work] {
         int queued = 1;
         bool executed = work->state.compare_exchange_strong(queued, 2);
         if (executed) work->execute(work->env, work->data);

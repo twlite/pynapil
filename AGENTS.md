@@ -7,7 +7,8 @@ a JavaScript engine.
 
 - `src/pineapple/`: public Python API and the Python value model.
 - `native/`: C++ implementation of Node-API and the CPython extension.
-- `vendor/node-api/`: upstream public headers, supplied verbatim.
+- `vendor/node-api/`: upstream Node-API headers, supplied verbatim.
+- `vendor/libuv/`: upstream libuv ABI headers only; no libuv implementation.
 - `tests/`: native C fixtures, ABI inventory, and real addon integration tests.
 - `docs/`: public behavior, compatibility, development, and implementation notes.
 
@@ -23,6 +24,10 @@ a JavaScript engine.
   execution does not hold the GIL. Route completions and thread-safe callbacks
   through the owner-thread queue.
 - Keep native library mappings alive while callbacks or data can refer to them.
+- Keep libuv scheduling state in the native loop registry. Never pass an emulated
+  loop or handle to a separately linked libuv implementation.
+- Run native loop callbacks on the owner thread and release registry locks before
+  invoking addon code. Use the shared worker pool for Node-API and libuv requests.
 - Do not substitute a fake return value for a feature that cannot be implemented.
   Return a truthful Node-API status and document the limitation.
 - Do not add package-specific behavior to the generic loader. Test the actual

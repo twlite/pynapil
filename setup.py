@@ -12,7 +12,7 @@ setup(
         Extension(
             "pineapple._native",
             sources=sorted(str(p.relative_to(root)) for p in (root / "native").glob("*.cpp")),
-            include_dirs=["vendor/node-api", "native"],
+            include_dirs=["vendor/node-api", "vendor/libuv/include", "native"],
             define_macros=[("NAPI_VERSION", "10")],
             extra_compile_args=[
                 "-std=c++17",

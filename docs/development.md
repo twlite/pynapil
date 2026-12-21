@@ -30,6 +30,11 @@ bash scripts/download-test-addons.sh /tmp/pineapple-addons
 PINEAPPLE_CANVAS_ADDON=/tmp/pineapple-addons/canvas/package/skia.linux-x64-gnu.node \
 PINEAPPLE_XXHASH_ADDON=/tmp/pineapple-addons/xxhash/package/xxhash.linux-x64-gnu.node \
 PINEAPPLE_BCRYPT_ADDON=/tmp/pineapple-addons/bcrypt/package/bcrypt.linux-x64-gnu.node \
+PINEAPPLE_SWC_ADDON=/tmp/pineapple-addons/swc/package/swc.linux-x64-gnu.node \
+PINEAPPLE_SERIALPORT_ADDON=/tmp/pineapple-addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node \
+PINEAPPLE_WATCHER_ADDON=/tmp/pineapple-addons/watcher/package/watcher.node \
+PINEAPPLE_SHARP_ADDON=/tmp/pineapple-addons/sharp/package/lib/sharp-linux-x64-0.35.6.node \
+LD_LIBRARY_PATH=/tmp/pineapple-addons/vips/package/lib \
 python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
 ```
 
@@ -39,17 +44,18 @@ For a quick manual canvas test:
 python examples/canvas.py /tmp/pineapple-addons/canvas/package/skia.linux-x64-gnu.node
 ```
 
-## libuv tests
+## Native loop tests
 
-Install the libuv runtime and development headers, then set the header
-directory for the timer fixture.
+The C fixtures build against the vendored libuv headers without linking libuv.
+They exercise repeat timers, cross-thread coalescing, close callbacks, work
+requests and cancellation, file descriptor readiness, lifecycle phases, and
+standalone loops. No libuv installation or environment configuration is needed.
 
 ```sh
-PINEAPPLE_UV_INCLUDE=/usr/include python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p test_napi.py -v
 ```
 
-Set `PINEAPPLE_LIBUV` to the path of an alternate libuv shared library if the
-default system library is not available.
+Additional runnable examples are in [examples](../examples/).
 
 ## Style
 
@@ -58,7 +64,7 @@ clang-format -i native/*.hpp native/*.cpp tests/*.c
 ruff format setup.py src tests examples
 ```
 
-Do not format or otherwise modify the upstream headers under `vendor/node-api`.
+Do not format or otherwise modify the upstream headers under `vendor/node-api` or `vendor/libuv`.
 
 The ABI export inventory test preprocesses the public headers at version 10
 and verifies that each declared function can be resolved in the compiled

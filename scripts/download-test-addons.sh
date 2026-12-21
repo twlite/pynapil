@@ -18,3 +18,8 @@ fetch() {
 fetch canvas '@napi-rs/canvas-linux-x64-gnu@1.2.1'
 fetch xxhash '@node-rs/xxhash-linux-x64-gnu@1.7.8'
 fetch bcrypt '@node-rs/bcrypt-linux-x64-gnu@2.0.0'
+fetch swc '@swc/core-linux-x64-gnu@1.16.32'
+fetch serialport '@serialport/bindings-cpp@13.0.1'
+fetch watcher '@parcel/watcher-linux-x64-glibc@2.6.0'
+fetch sharp '@img/sharp-linux-x64@0.35.6'
+fetch vips '@img/sharp-libvips-linux-x64@1.3.5'

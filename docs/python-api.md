@@ -135,7 +135,7 @@ also implement `then()` and `catch()`.
 
 If an addon sends callbacks outside of a promise, call `poll()` periodically
 from the owner thread. It runs pending native completions, thread-safe function
-callbacks, and promise reactions. A configured libuv loop is driven in
+callbacks, and promise reactions. The built-in libuv-compatible loop is driven in
 nonblocking mode as part of polling.
 
 ```python

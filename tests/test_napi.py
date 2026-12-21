@@ -137,14 +137,39 @@ class NativeTests(unittest.TestCase):
 
 
 class LibuvTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_UV_INCLUDE"), "libuv headers not configured")
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        path = Path(cls.tmp.name) / "uv.node"
+        compile_addon("uv_addon.c", path, [ROOT / "vendor/libuv/include"])
+        cls.addon = dlopen(path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
     def test_timer(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "uv.node"
-            compile_addon("uv_addon.c", path, [os.environ["PINEAPPLE_UV_INCLUDE"]])
-            addon = dlopen(path)
-            self.assertEqual(addon.delay().result(5), 42)
-            poll()
+        self.assertEqual(self.addon.repeatingTimer().result(5), 3)
+
+    def test_coalesced_cross_thread_async(self):
+        self.assertEqual(self.addon.crossThread().result(5), 1)
+
+    def test_work_queue(self):
+        jobs = [self.addon.work() for _ in range(20)]
+        self.assertEqual([job.result(5) for job in jobs], [42] * 20)
+
+    def test_cancel_work(self):
+        import errno
+        self.assertEqual(self.addon.cancelWork().result(5), -errno.ECANCELED)
+
+    def test_idle_prepare_check(self):
+        self.assertEqual(self.addon.phases().result(5), 123)
+
+    def test_fd_readiness(self):
+        self.assertEqual(self.addon.pipePoll().result(5), 42)
+
+    def test_standalone_loop(self):
+        self.assertEqual(self.addon.standalone(), 1)
 
 
 if __name__ == "__main__":

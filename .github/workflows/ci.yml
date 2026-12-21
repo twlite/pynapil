@@ -20,18 +20,6 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Build and install
         run: python -m pip install .
-      - name: Install libuv on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libuv1-dev
-          echo "PINEAPPLE_UV_INCLUDE=/usr/include" >> "$GITHUB_ENV"
-      - name: Install libuv on macOS
-        if: runner.os == 'macOS'
-        run: |
-          brew install libuv
-          echo "PINEAPPLE_UV_INCLUDE=$(brew --prefix libuv)/include" >> "$GITHUB_ENV"
-          echo "PINEAPPLE_LIBUV=$(brew --prefix libuv)/lib/libuv.dylib" >> "$GITHUB_ENV"
       - name: Test
         run: python -X faulthandler -m unittest discover -s tests -v
 
@@ -54,3 +42,8 @@ jobs:
           PINEAPPLE_CANVAS_ADDON: ${{ runner.temp }}/addons/canvas/package/skia.linux-x64-gnu.node
           PINEAPPLE_XXHASH_ADDON: ${{ runner.temp }}/addons/xxhash/package/xxhash.linux-x64-gnu.node
           PINEAPPLE_BCRYPT_ADDON: ${{ runner.temp }}/addons/bcrypt/package/bcrypt.linux-x64-gnu.node
+          PINEAPPLE_SWC_ADDON: ${{ runner.temp }}/addons/swc/package/swc.linux-x64-gnu.node
+          PINEAPPLE_SERIALPORT_ADDON: ${{ runner.temp }}/addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node
+          PINEAPPLE_WATCHER_ADDON: ${{ runner.temp }}/addons/watcher/package/watcher.node
+          PINEAPPLE_SHARP_ADDON: ${{ runner.temp }}/addons/sharp/package/lib/sharp-linux-x64-0.35.6.node
+          LD_LIBRARY_PATH: ${{ runner.temp }}/addons/vips/package/lib

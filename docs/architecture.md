@@ -15,7 +15,8 @@ Python object is held by an active scope and indexed by its environment.
 Entry to an addon creates an implicit scope. Explicit and escapable scopes
 are nested within it. Closing a scope removes its tokens before releasing
 Python references, so a finalizer that reenters the host cannot access a
-closed handle. An escaped handle is a new token held by the parent scope.
+closed handle. An escaped handle is a new token held by the parent scope. Undefined, null,
+and booleans use stable environment-local singleton tokens.
 
 References own a Python object while their count is nonzero. When the count
 is zero a Python weak reference allows collection. Finalizers attach to
@@ -49,9 +50,24 @@ Python context variables are captured for async completion and thread-safe
 function callbacks. A promise is settled on the owner thread, and its Python
 awaitable polls while yielding control to asyncio.
 
-The optional libuv backend uses the operating system's shared libuv library
-rather than emulating private libuv structures. It creates an addon-local loop
-and drives it from the same polling entry point.
+## Native loop
+
+The native loop exports a subset of libuv's public C ABI. The addon owns the
+memory for its handles and requests; Pineapple stores scheduling and lifecycle
+state separately in a registry keyed by their addresses. Public handle fields
+are initialized in the addon-owned storage. The vendored libuv headers define
+the sizes and signatures; no libuv implementation is linked or loaded.
+
+Each addon receives a loop from `napi_get_uv_event_loop()`. During an addon
+callback, `uv_default_loop()` resolves to the same environment-local loop. Timers
+use a monotonic clock. Async notifications coalesce until dispatched, and
+libuv work requests share the native worker pool with Node-API async work.
+File descriptors are sampled with POSIX `poll()` without blocking Python.
+
+Registry locks protect cross-thread signals and work state. All callbacks run
+outside registry locks, and managed loops are driven on the owner thread by
+Python's polling entry point. Close callbacks are deferred until the close
+phase; handles already marked closing cannot receive more notifications.
 
 ## Source references
 
@@ -62,4 +78,5 @@ The organization of the native implementation and life cycle were informed
 by [Tuki](https://github.com/tukijs/tuki/tree/main/extensions/napi) and
 [Deno](https://github.com/denoland/deno/tree/main/ext/napi). Pineapple uses
 CPython objects rather than LibJS or V8 handles. The implementation is
-independent; only Node.js's public headers are vendored.
+independent; only the public [Node.js](https://github.com/nodejs/node/tree/v24.22.1/src) and
+[libuv](https://github.com/libuv/libuv/tree/v1.51.0/include) headers are vendored.

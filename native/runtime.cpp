@@ -88,7 +88,6 @@ PyObject* load(PyObject*, PyObject* arg) {
     const char* filename = PyUnicode_AsUTF8(arg);
     if (!filename) return nullptr;
 
-    initialize_uv();
     legacy_registration = nullptr;
     void* library = ::dlopen(filename, RTLD_NOW | RTLD_LOCAL);
     if (!library) {
@@ -167,12 +166,12 @@ PyObject* shutdown(PyObject*, PyObject*) {
             env->cleanup.pop_back();
             hook.callback(hook.data);
         }
+        close_uv(env);
         if (env->instance_finalizer) {
             env->instance_finalizer(env, env->instance_data, env->instance_hint);
             env->instance_finalizer = nullptr;
         }
         if (raise_pending(env)) PyErr_WriteUnraisable(Py_None);
-        close_uv(env);
         env->global = Ref();
     }
     Py_RETURN_NONE;
@@ -192,7 +191,14 @@ PyModuleDef module = {PyModuleDef_HEAD_INIT, "_native", nullptr, -1, methods};
 
 } // namespace
 
-Frame::Frame(napi_env env) : env_(env), depth_(env->scopes.size()) {
+namespace {
+thread_local napi_env active_env = nullptr;
+}
+
+napi_env pineapple::current_env() { return active_env; }
+
+Frame::Frame(napi_env env) : env_(env), previous_(active_env), depth_(env->scopes.size()) {
+    active_env = env;
     auto scope = std::make_unique<Scope>();
     scope->implicit = true;
     env->scopes.push_back(std::move(scope));
@@ -200,6 +206,7 @@ Frame::Frame(napi_env env) : env_(env), depth_(env->scopes.size()) {
 
 Frame::~Frame() {
     while (env_->scopes.size() > depth_) close_top_scope(env_);
+    active_env = previous_;
 }
 
 void pineapple::close_top_scope(napi_env env) {
@@ -326,7 +333,16 @@ napi_value pineapple::hold_in(napi_env env, Scope* scope, PyObject* object) {
 }
 
 napi_value pineapple::hold(napi_env env, PyObject* object) {
-    return entered(env) ? hold_in(env, env->scopes.back().get(), object) : nullptr;
+    if (!entered(env) || !object) return nullptr;
+    if (object == undefined() || object == Py_None || object == Py_True || object == Py_False) {
+        auto found = env->singleton_handles.find(object);
+        if (found != env->singleton_handles.end()) return found->second;
+        auto id = reinterpret_cast<napi_value>(next_handle.fetch_add(1));
+        env->singleton_handles.emplace(object, id);
+        env->handles.emplace(id, object);
+        return id;
+    }
+    return hold_in(env, env->scopes.back().get(), object);
 }
 
 PyObject* pineapple::get(napi_env env, napi_value value) {

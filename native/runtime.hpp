@@ -86,10 +86,10 @@ struct napi_env__ {
     std::string filename;
     void* library = nullptr;
     uv_loop_s* uv_loop = nullptr;
-    bool uv_running = false;
     std::thread::id owner = std::this_thread::get_id();
     std::vector<std::unique_ptr<pineapple::Scope>> scopes;
     std::unordered_map<napi_value, PyObject*> handles;
+    std::unordered_map<PyObject*, napi_value> singleton_handles;
     pineapple::Ref pending;
     pineapple::Ref global;
     napi_extended_error_info last_error{};
@@ -134,6 +134,7 @@ class Frame {
 
   private:
     napi_env env_;
+    napi_env previous_;
     size_t depth_;
 };
 
@@ -166,7 +167,8 @@ napi_status attach_finalizer(napi_env env, PyObject* object, void* data, napi_fi
 void shutdown_async(napi_env env);
 bool initialize_memory(PyObject* module);
 PyObject* python_buffer(PyObject* module, PyObject* arg);
-void initialize_uv();
+napi_env current_env();
+void submit_native_work(std::function<void()> task);
 void poll_uv(napi_env env);
 void close_uv(napi_env env);
 
