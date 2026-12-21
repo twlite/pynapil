@@ -1,0 +1,65 @@
+# Architecture
+
+Pineapple contains a CPython extension, a value model written in Python, and a
+small public package API. The extension is loaded with global symbol visibility
+before any native addon is opened. Native addons link their unresolved
+Node-API imports against that extension through the operating system loader.
+
+## Environments and handles
+
+Each addon has an environment containing its module path, owner-thread
+identity, handle scopes, pending exception, global object, cleanup hooks, and
+instance data. A `napi_value` is an opaque process-unique token. Its associated
+Python object is held by an active scope and indexed by its environment.
+
+Entry to an addon creates an implicit scope. Explicit and escapable scopes
+are nested within it. Closing a scope removes its tokens before releasing
+Python references, so a finalizer that reenters the host cannot access a
+closed handle. An escaped handle is a new token held by the parent scope.
+
+References own a Python object while their count is nonzero. When the count
+is zero a Python weak reference allows collection. Finalizers attach to
+objects using weak references or run when an external backing store is
+released.
+
+## Values and calls
+
+Simple values use CPython's native types. Objects, arrays, descriptors,
+symbols, dates, promise wrappers, and native functions are implemented in
+`src/pineapple/_model.py`. A native function holds a capsule containing the
+environment, C callback pointer, and its callback data.
+
+On a Python call, the runtime creates an entry frame and converts the
+receiver and arguments into Node-API handles. The callback returns an
+opaque handle, which is resolved to an owned Python reference before the
+frame is closed. A pending exception instead becomes a Python exception.
+
+Native memory is held by a CPython extension type which implements the buffer
+protocol. ArrayBuffer, Buffer, and typed array wrappers retain the backing
+object, and Python memoryviews retain it independently of the wrappers.
+
+## Asynchronous work
+
+A worker pool runs execute callbacks without the Python GIL. Completion
+callbacks are queued for the loading thread. Thread-safe functions use
+bounded or unbounded queues, thread counts, and explicit release and abort
+operations. They dispatch callbacks only on the owner thread.
+
+Python context variables are captured for async completion and thread-safe
+function callbacks. A promise is settled on the owner thread, and its Python
+awaitable polls while yielding control to asyncio.
+
+The optional libuv backend uses the operating system's shared libuv library
+rather than emulating private libuv structures. It creates an addon-local loop
+and drives it from the same polling entry point.
+
+## Source references
+
+Node.js defines the public ABI in its
+[Node-API headers](https://github.com/nodejs/node/tree/v24.22.1/src).
+
+The organization of the native implementation and life cycle were informed
+by [Tuki](https://github.com/tukijs/tuki/tree/main/extensions/napi) and
+[Deno](https://github.com/denoland/deno/tree/main/ext/napi). Pineapple uses
+CPython objects rather than LibJS or V8 handles. The implementation is
+independent; only Node.js's public headers are vendored.

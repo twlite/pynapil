@@ -1,0 +1,3 @@
+recursive-include native *.hpp *.cpp
+recursive-include vendor *.h LICENSE
+recursive-include docs *.md
