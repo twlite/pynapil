@@ -160,6 +160,7 @@ class LibuvTests(unittest.TestCase):
 
     def test_cancel_work(self):
         import errno
+
         self.assertEqual(self.addon.cancelWork().result(5), -errno.ECANCELED)
 
     def test_idle_prepare_check(self):

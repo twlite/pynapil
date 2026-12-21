@@ -4,7 +4,10 @@
 #include <unistd.h>
 #include <uv.h>
 
-#define CHECK(call) do { if ((call) != 0) abort(); } while (0)
+#define CHECK(call)                                                                                \
+    do {                                                                                           \
+        if ((call) != 0) abort();                                                                  \
+    } while (0)
 
 typedef struct {
     napi_env env;
@@ -198,6 +201,48 @@ static napi_value cancel_work(napi_env env, napi_callback_info info) {
     return value;
 }
 
+static atomic_bool gate_open = true;
+
+typedef struct {
+    outcome result;
+    uv_work_t requests[4];
+} gate_data;
+
+static void gated_work(uv_work_t* req) {
+    (void)req;
+    while (!atomic_load(&gate_open)) uv_sleep(1);
+}
+
+static void gated_complete(uv_work_t* req, int status) {
+    CHECK(status);
+    gate_data* data = req->data;
+    if (++data->result.count == 4) {
+        resolve(&data->result);
+        free(data);
+    }
+}
+
+static napi_value hold_workers(napi_env env, napi_callback_info info) {
+    (void)info;
+    if (!atomic_exchange(&gate_open, false)) abort();
+    gate_data* data = calloc(1, sizeof(*data));
+    napi_value value = promise(env, &data->result);
+    uv_loop_t* loop = loop_for(env);
+    for (int i = 0; i < 4; ++i) {
+        data->requests[i].data = data;
+        CHECK(uv_queue_work(loop, &data->requests[i], gated_work, gated_complete));
+    }
+    return value;
+}
+
+static napi_value release_workers(napi_env env, napi_callback_info info) {
+    (void)info;
+    atomic_store(&gate_open, true);
+    napi_value value;
+    CHECK(napi_get_undefined(env, &value));
+    return value;
+}
+
 typedef struct {
     outcome result;
     uv_idle_t idle;
@@ -325,10 +370,13 @@ NAPI_MODULE_INIT() {
         {"crossThread", NULL, cross_thread, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"work", NULL, work, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"cancelWork", NULL, cancel_work, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+        {"holdWorkers", NULL, hold_workers, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+        {"releaseWorkers", NULL, release_workers, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"phases", NULL, phases, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"pipePoll", NULL, pipe_poll, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"standalone", NULL, standalone, NULL, NULL, NULL, napi_default_jsproperty, NULL},
     };
-    CHECK(napi_define_properties(env, exports, sizeof(properties) / sizeof(*properties), properties));
+    CHECK(
+        napi_define_properties(env, exports, sizeof(properties) / sizeof(*properties), properties));
     return exports;
 }

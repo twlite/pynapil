@@ -43,3 +43,12 @@ own libvips shared library, supplied by the download script:
 LD_LIBRARY_PATH="$ADDONS/vips/package/lib" \
   python examples/image_metadata.py "$ADDONS/sharp/package/lib/sharp-linux-x64-0.35.6.node" canvas.png
 ```
+
+Trace an image into an SVG with Vectorizer, then optimize the SVG:
+
+```sh
+python examples/vectorizer.py "$ADDONS/vectorizer/package/vectorizer.linux-x64-gnu.node" canvas.png canvas.svg
+```
+
+Pass `--abort-after 0.1` to request cancellation after 100 ms. The published
+addon can cancel queued work, but a trace that has already started may finish.

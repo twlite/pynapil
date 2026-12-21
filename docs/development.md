@@ -34,6 +34,7 @@ PINEAPPLE_SWC_ADDON=/tmp/pineapple-addons/swc/package/swc.linux-x64-gnu.node \
 PINEAPPLE_SERIALPORT_ADDON=/tmp/pineapple-addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node \
 PINEAPPLE_WATCHER_ADDON=/tmp/pineapple-addons/watcher/package/watcher.node \
 PINEAPPLE_SHARP_ADDON=/tmp/pineapple-addons/sharp/package/lib/sharp-linux-x64-0.35.6.node \
+PINEAPPLE_VECTOR_ADDON=/tmp/pineapple-addons/vectorizer/package/vectorizer.linux-x64-gnu.node \
 LD_LIBRARY_PATH=/tmp/pineapple-addons/vips/package/lib \
 python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
 ```

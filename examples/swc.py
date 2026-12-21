@@ -14,7 +14,10 @@ async def main():
 
     swc = dlopen(args.addon)
     options = json.dumps(
-        {"filename": str(args.source), "jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"}}
+        {
+            "filename": str(args.source),
+            "jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"},
+        }
     ).encode()
     result = await swc.transform(args.source.read_text(), False, options)
     print(result.code)

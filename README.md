@@ -86,8 +86,9 @@ worker requests, file descriptor readiness, and handle lifecycle. No libuv
 shared library is loaded.
 
 The integration tests load precompiled canvas, xxHash, bcrypt, SWC, SerialPort,
-Parcel watcher, and sharp addons. See the [examples](examples/) for native image
-processing, TypeScript transpilation, hashing, file watching, and polling.
+Parcel watcher, sharp, and Vectorizer addons. See the [examples](examples/) for native image
+processing, SVG tracing with abort signals, TypeScript transpilation, hashing,
+file watching, and polling.
 
 See [compatibility](docs/compatibility.md) for the supported features and
 remaining differences, and [development](docs/development.md) for build and

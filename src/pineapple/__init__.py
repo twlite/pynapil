@@ -6,9 +6,13 @@ import os
 from pathlib import Path
 
 from . import _model, _native
+from ._abort import AbortController, AbortError, AbortSignal
 from ._model import Array, BigInt, Date, Object, Promise, Symbol, undefined
 
 __all__ = [
+    "AbortController",
+    "AbortError",
+    "AbortSignal",
     "Array",
     "BigInt",
     "Date",

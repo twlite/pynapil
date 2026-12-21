@@ -39,6 +39,7 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@serialport/bindings-cpp` | 13.0.1 | Native `Poller` on a Unix pseudoterminal |
 | `@parcel/watcher-linux-x64-glibc` | 2.6.0 | Filesystem snapshots, event diffs, live subscription and unsubscription |
 | `@img/sharp-linux-x64` | 0.35.6 | Async PNG metadata extraction using its libvips dependency |
+| `@neplex/vectorizer-linux-x64-gnu` | 0.1.0 | Sync and async image tracing, optimization, streamed SVG callbacks, queued cancellation |
 
 Linux x86-64 with CPython 3.12 has been tested locally. The CI matrix is configured
 for Linux and macOS on CPython 3.12, 3.13, and 3.14. Windows support is not

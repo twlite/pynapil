@@ -15,7 +15,8 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 uint64_t monotonic_ms() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch())
+        .count();
 }
 
 uint64_t add_timeout(uint64_t now, uint64_t timeout) {
@@ -99,8 +100,7 @@ std::shared_ptr<Handle> find_handle(const uv_handle_t* address) {
     return it == handles.end() ? nullptr : it->second;
 }
 
-template <typename T>
-std::shared_ptr<Handle> find_handle(const T* address, uv_handle_type type) {
+template <typename T> std::shared_ptr<Handle> find_handle(const T* address, uv_handle_type type) {
     auto handle = find_handle(reinterpret_cast<const uv_handle_t*>(address));
     return handle && handle->type == type ? handle : nullptr;
 }
@@ -197,8 +197,10 @@ void wait_for_events(const std::shared_ptr<Loop>& loop, std::unique_lock<std::mu
     if (timeout == 0) return;
     // Never reacquire the GIL while holding the registry lock.
     PyThreadState* python = PyGILState_Check() ? PyEval_SaveThread() : nullptr;
-    if (timeout < 0) loop->wake.wait(lock);
-    else loop->wake.wait_for(lock, std::chrono::milliseconds(timeout));
+    if (timeout < 0)
+        loop->wake.wait(lock);
+    else
+        loop->wake.wait_for(lock, std::chrono::milliseconds(timeout));
     lock.unlock();
     if (python) PyEval_RestoreThread(python);
     lock.lock();
@@ -229,10 +231,12 @@ void run_timers(const std::shared_ptr<Loop>& loop) {
         loop->now = monotonic_ms();
         for (auto& handle : loop->handles) {
             if (handle->type == UV_TIMER && handle->active && !handle->closing &&
-                handle->deadline <= loop->now) due.emplace_back(handle, handle->order);
+                handle->deadline <= loop->now)
+                due.emplace_back(handle, handle->order);
         }
         std::sort(due.begin(), due.end(), [](const auto& a, const auto& b) {
-            if (a.first->deadline != b.first->deadline) return a.first->deadline < b.first->deadline;
+            if (a.first->deadline != b.first->deadline)
+                return a.first->deadline < b.first->deadline;
             return a.second < b.second;
         });
     }
@@ -241,7 +245,9 @@ void run_timers(const std::shared_ptr<Loop>& loop) {
         uv_timer_cb callback;
         {
             std::lock_guard lock(state.mutex);
-            if (!handle->active || handle->closing || handle->order != item.second || handle->deadline > loop->now) continue;
+            if (!handle->active || handle->closing || handle->order != item.second ||
+                handle->deadline > loop->now)
+                continue;
             callback = handle->timer_cb;
             if (handle->repeat) {
                 handle->deadline = add_timeout(loop->now, handle->repeat);
@@ -305,8 +311,10 @@ void run_poll(const std::shared_ptr<Loop>& loop) {
         if (fd.revents & POLLOUT) events |= UV_WRITABLE;
         if (fd.revents & POLLPRI) events |= UV_PRIORITIZED;
         if (fd.revents & POLLHUP) {
-            if (handle->events & UV_DISCONNECT) events |= UV_DISCONNECT;
-            else events |= handle->events & (UV_READABLE | UV_WRITABLE);
+            if (handle->events & UV_DISCONNECT)
+                events |= UV_DISCONNECT;
+            else
+                events |= handle->events & (UV_READABLE | UV_WRITABLE);
         }
         if (status < 0) events = 0;
         if (status || events) {
@@ -338,8 +346,10 @@ void run_closing(const std::shared_ptr<Loop>& loop) {
 }
 
 void iteration(const std::shared_ptr<Loop>& loop, uv_run_mode mode) {
-    run_phase(loop, UV_IDLE, [](const auto& h) { h->idle_cb(reinterpret_cast<uv_idle_t*>(h->address)); });
-    run_phase(loop, UV_PREPARE, [](const auto& h) { h->prepare_cb(reinterpret_cast<uv_prepare_t*>(h->address)); });
+    run_phase(loop, UV_IDLE,
+              [](const auto& h) { h->idle_cb(reinterpret_cast<uv_idle_t*>(h->address)); });
+    run_phase(loop, UV_PREPARE,
+              [](const auto& h) { h->prepare_cb(reinterpret_cast<uv_prepare_t*>(h->address)); });
     if (mode != UV_RUN_NOWAIT) {
         std::unique_lock lock(registry().mutex);
         if (!loop->stopped) wait_for_events(loop, lock, timeout_ms(loop));
@@ -347,7 +357,8 @@ void iteration(const std::shared_ptr<Loop>& loop, uv_run_mode mode) {
     run_async(loop);
     run_work(loop);
     run_poll(loop);
-    run_phase(loop, UV_CHECK, [](const auto& h) { h->check_cb(reinterpret_cast<uv_check_t*>(h->address)); });
+    run_phase(loop, UV_CHECK,
+              [](const auto& h) { h->check_cb(reinterpret_cast<uv_check_t*>(h->address)); });
     run_closing(loop);
     run_timers(loop);
 }
@@ -411,18 +422,17 @@ void pineapple::close_uv(napi_env env) {
     if (!loop) return;
     loop->closing = true;
     while (!loop->work.empty()) {
-        if (!std::any_of(loop->work.begin(), loop->work.end(), [](const auto& work) {
-            return work->state == WorkState::ready;
-        })) wait_for_events(loop, lock, 5);
+        if (!std::any_of(loop->work.begin(), loop->work.end(),
+                         [](const auto& work) { return work->state == WorkState::ready; }))
+            wait_for_events(loop, lock, 5);
         lock.unlock();
         run_async(loop);
         run_work(loop);
         run_closing(loop);
         lock.lock();
     }
-    while (std::any_of(loop->handles.begin(), loop->handles.end(), [](const auto& handle) {
-        return handle->closing;
-    })) {
+    while (std::any_of(loop->handles.begin(), loop->handles.end(),
+                       [](const auto& handle) { return handle->closing; })) {
         lock.unlock();
         run_closing(loop);
         lock.lock();
@@ -439,7 +449,9 @@ uv_loop_t* uv_default_loop() {
     return env ? ensure_loop(env) : nullptr;
 }
 
-size_t uv_loop_size() { return sizeof(uv_loop_t); }
+size_t uv_loop_size() {
+    return sizeof(uv_loop_t);
+}
 
 int uv_loop_init(uv_loop_t* address) {
     std::lock_guard lock(registry().mutex);
@@ -454,7 +466,8 @@ int uv_loop_close(uv_loop_t* address) {
     std::lock_guard lock(state.mutex);
     auto loop = find_loop(address);
     if (!owner(loop)) return UV_EINVAL;
-    if (loop->env || loop->running || !loop->handles.empty() || !loop->work.empty()) return UV_EBUSY;
+    if (loop->env || loop->running || !loop->handles.empty() || !loop->work.empty())
+        return UV_EBUSY;
     state.loops.erase(address);
     return 0;
 }
@@ -481,8 +494,12 @@ int uv_loop_alive(const uv_loop_t* address) {
     return loop && alive(loop);
 }
 
-int uv_loop_configure(uv_loop_t*, uv_loop_option, ...) { return UV_ENOSYS; }
-int uv_loop_fork(uv_loop_t*) { return UV_ENOSYS; }
+int uv_loop_configure(uv_loop_t*, uv_loop_option, ...) {
+    return UV_ENOSYS;
+}
+int uv_loop_fork(uv_loop_t*) {
+    return UV_ENOSYS;
+}
 
 int uv_run(uv_loop_t* address, uv_run_mode mode) {
     std::shared_ptr<Loop> loop;
@@ -503,11 +520,16 @@ void uv_stop(uv_loop_t* address) {
     }
 }
 
-void* uv_loop_get_data(const uv_loop_t* address) { return address ? address->data : nullptr; }
-void uv_loop_set_data(uv_loop_t* address, void* data) { if (address) address->data = data; }
+void* uv_loop_get_data(const uv_loop_t* address) {
+    return address ? address->data : nullptr;
+}
+void uv_loop_set_data(uv_loop_t* address, void* data) {
+    if (address) address->data = data;
+}
 
 uint64_t uv_hrtime() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch())
+        .count();
 }
 
 uint64_t uv_now(const uv_loop_t* address) {
@@ -522,7 +544,9 @@ void uv_update_time(uv_loop_t* address) {
     if (owner(loop)) loop->now = monotonic_ms();
 }
 
-int uv_backend_fd(const uv_loop_t*) { return -1; }
+int uv_backend_fd(const uv_loop_t*) {
+    return -1;
+}
 
 int uv_backend_timeout(const uv_loop_t* address) {
     std::lock_guard lock(registry().mutex);
@@ -598,47 +622,73 @@ void uv_walk(uv_loop_t* address, uv_walk_cb callback, void* arg) {
 
 size_t uv_handle_size(uv_handle_type type) {
     switch (type) {
-#define XX(upper, lower) case UV_##upper: return sizeof(uv_##lower##_t);
+#define XX(upper, lower)                                                                           \
+    case UV_##upper:                                                                               \
+        return sizeof(uv_##lower##_t);
         UV_HANDLE_TYPE_MAP(XX)
 #undef XX
-        default: return static_cast<size_t>(-1);
+    default:
+        return static_cast<size_t>(-1);
     }
 }
 
 const char* uv_handle_type_name(uv_handle_type type) {
     switch (type) {
-#define XX(upper, lower) case UV_##upper: return #lower;
+#define XX(upper, lower)                                                                           \
+    case UV_##upper:                                                                               \
+        return #lower;
         UV_HANDLE_TYPE_MAP(XX)
 #undef XX
-        default: return nullptr;
+    default:
+        return nullptr;
     }
 }
 
 size_t uv_req_size(uv_req_type type) {
     switch (type) {
-#define XX(upper, lower) case UV_##upper: return sizeof(uv_##lower##_t);
+#define XX(upper, lower)                                                                           \
+    case UV_##upper:                                                                               \
+        return sizeof(uv_##lower##_t);
         UV_REQ_TYPE_MAP(XX)
 #undef XX
-        default: return static_cast<size_t>(-1);
+    default:
+        return static_cast<size_t>(-1);
     }
 }
 
 const char* uv_req_type_name(uv_req_type type) {
     switch (type) {
-#define XX(upper, lower) case UV_##upper: return #lower;
+#define XX(upper, lower)                                                                           \
+    case UV_##upper:                                                                               \
+        return #lower;
         UV_REQ_TYPE_MAP(XX)
 #undef XX
-        default: return nullptr;
+    default:
+        return nullptr;
     }
 }
 
-uv_handle_type uv_handle_get_type(const uv_handle_t* handle) { return handle ? handle->type : UV_UNKNOWN_HANDLE; }
-void* uv_handle_get_data(const uv_handle_t* handle) { return handle ? handle->data : nullptr; }
-uv_loop_t* uv_handle_get_loop(const uv_handle_t* handle) { return handle ? handle->loop : nullptr; }
-void uv_handle_set_data(uv_handle_t* handle, void* data) { if (handle) handle->data = data; }
-uv_req_type uv_req_get_type(const uv_req_t* req) { return req ? req->type : UV_UNKNOWN_REQ; }
-void* uv_req_get_data(const uv_req_t* req) { return req ? req->data : nullptr; }
-void uv_req_set_data(uv_req_t* req, void* data) { if (req) req->data = data; }
+uv_handle_type uv_handle_get_type(const uv_handle_t* handle) {
+    return handle ? handle->type : UV_UNKNOWN_HANDLE;
+}
+void* uv_handle_get_data(const uv_handle_t* handle) {
+    return handle ? handle->data : nullptr;
+}
+uv_loop_t* uv_handle_get_loop(const uv_handle_t* handle) {
+    return handle ? handle->loop : nullptr;
+}
+void uv_handle_set_data(uv_handle_t* handle, void* data) {
+    if (handle) handle->data = data;
+}
+uv_req_type uv_req_get_type(const uv_req_t* req) {
+    return req ? req->type : UV_UNKNOWN_REQ;
+}
+void* uv_req_get_data(const uv_req_t* req) {
+    return req ? req->data : nullptr;
+}
+void uv_req_set_data(uv_req_t* req, void* data) {
+    if (req) req->data = data;
+}
 
 int uv_async_init(uv_loop_t* loop, uv_async_t* address, uv_async_cb callback) {
     std::lock_guard lock(registry().mutex);
@@ -678,7 +728,9 @@ int uv_timer_start(uv_timer_t* address, uv_timer_cb callback, uint64_t timeout, 
     return 0;
 }
 
-int uv_timer_stop(uv_timer_t* address) { return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_TIMER); }
+int uv_timer_stop(uv_timer_t* address) {
+    return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_TIMER);
+}
 
 int uv_timer_again(uv_timer_t* address) {
     std::lock_guard lock(registry().mutex);
@@ -712,22 +764,22 @@ uint64_t uv_timer_get_due_in(const uv_timer_t* address) {
     return handle->deadline > handle->loop->now ? handle->deadline - handle->loop->now : 0;
 }
 
-#define PHASE_API(name, TYPE) \
-    int uv_##name##_init(uv_loop_t* loop, uv_##name##_t* address) { \
-        std::lock_guard lock(registry().mutex); \
-        return init_handle(loop, reinterpret_cast<uv_handle_t*>(address), UV_##TYPE); \
-    } \
-    int uv_##name##_start(uv_##name##_t* address, uv_##name##_cb callback) { \
-        std::lock_guard lock(registry().mutex); \
-        auto handle = find_handle(address, UV_##TYPE); \
-        if (!usable(handle) || !callback) return UV_EINVAL; \
-        handle->name##_cb = callback; \
-        handle->active = true; \
-        refresh_counts(handle->loop); \
-        return 0; \
-    } \
-    int uv_##name##_stop(uv_##name##_t* address) { \
-        return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_##TYPE); \
+#define PHASE_API(name, TYPE)                                                                      \
+    int uv_##name##_init(uv_loop_t* loop, uv_##name##_t* address) {                                \
+        std::lock_guard lock(registry().mutex);                                                    \
+        return init_handle(loop, reinterpret_cast<uv_handle_t*>(address), UV_##TYPE);              \
+    }                                                                                              \
+    int uv_##name##_start(uv_##name##_t* address, uv_##name##_cb callback) {                       \
+        std::lock_guard lock(registry().mutex);                                                    \
+        auto handle = find_handle(address, UV_##TYPE);                                             \
+        if (!usable(handle) || !callback) return UV_EINVAL;                                        \
+        handle->name##_cb = callback;                                                              \
+        handle->active = true;                                                                     \
+        refresh_counts(handle->loop);                                                              \
+        return 0;                                                                                  \
+    }                                                                                              \
+    int uv_##name##_stop(uv_##name##_t* address) {                                                 \
+        return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_##TYPE);                    \
     }
 
 PHASE_API(idle, IDLE)
@@ -743,8 +795,9 @@ int uv_poll_init(uv_loop_t* loop, uv_poll_t* address, int fd) {
     auto previous = find_handle(reinterpret_cast<uv_handle_t*>(address));
     if (previous && !previous->closed) return UV_EBUSY;
     if (std::any_of(state->handles.begin(), state->handles.end(), [fd](const auto& handle) {
-        return handle->type == UV_POLL && handle->fd == fd && !handle->closing;
-    })) return UV_EEXIST;
+            return handle->type == UV_POLL && handle->fd == fd && !handle->closing;
+        }))
+        return UV_EEXIST;
     int flags = fcntl(fd, F_GETFL);
     if (flags < 0) return -errno;
     if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) return -errno;
@@ -761,7 +814,8 @@ int uv_poll_init_socket(uv_loop_t* loop, uv_poll_t* address, uv_os_sock_t fd) {
 int uv_poll_start(uv_poll_t* address, int events, uv_poll_cb callback) {
     std::lock_guard lock(registry().mutex);
     auto handle = find_handle(address, UV_POLL);
-    if (!usable(handle) || !callback || (events & ~(UV_READABLE | UV_WRITABLE | UV_DISCONNECT | UV_PRIORITIZED)))
+    if (!usable(handle) || !callback ||
+        (events & ~(UV_READABLE | UV_WRITABLE | UV_DISCONNECT | UV_PRIORITIZED)))
         return UV_EINVAL;
     handle->events = events;
     handle->poll_cb = callback;
@@ -770,7 +824,9 @@ int uv_poll_start(uv_poll_t* address, int events, uv_poll_cb callback) {
     return 0;
 }
 
-int uv_poll_stop(uv_poll_t* address) { return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_POLL); }
+int uv_poll_stop(uv_poll_t* address) {
+    return stop_handle(reinterpret_cast<uv_handle_t*>(address), UV_POLL);
+}
 
 int uv_fileno(const uv_handle_t* address, uv_os_fd_t* result) {
     std::lock_guard lock(registry().mutex);

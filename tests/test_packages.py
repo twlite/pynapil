@@ -9,7 +9,9 @@ import tty
 import unittest
 from pathlib import Path
 
-from pineapple import dlopen, poll
+from test_napi import ROOT, compile_addon
+
+from pineapple import AbortController, dlopen, poll
 
 
 def wait_for(predicate, timeout=5):
@@ -58,14 +60,18 @@ class PackageTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("PINEAPPLE_SWC_ADDON"), "SWC addon not configured")
     def test_swc(self):
         addon = dlopen(os.environ["PINEAPPLE_SWC_ADDON"])
-        options = json.dumps({"jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"}}).encode()
+        options = json.dumps(
+            {"jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"}}
+        ).encode()
         source = "export const answer: number = 42;"
         self.assertIn("export const answer = 42;", addon.transformSync(source, False, options).code)
         jobs = [addon.transform(source, False, options) for _ in range(8)]
         for job in jobs:
             self.assertIn("export const answer = 42;", job.result(10).code)
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_SERIALPORT_ADDON"), "SerialPort addon not configured")
+    @unittest.skipUnless(
+        os.environ.get("PINEAPPLE_SERIALPORT_ADDON"), "SerialPort addon not configured"
+    )
     def test_serialport(self):
         addon = dlopen(os.environ["PINEAPPLE_SERIALPORT_ADDON"])
         master, slave = pty.openpty()
@@ -87,7 +93,9 @@ class PackageTests(unittest.TestCase):
             os.close(master)
             os.close(slave)
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_WATCHER_ADDON"), "Parcel watcher addon not configured")
+    @unittest.skipUnless(
+        os.environ.get("PINEAPPLE_WATCHER_ADDON"), "Parcel watcher addon not configured"
+    )
     def test_watcher(self):
         addon = dlopen(os.environ["PINEAPPLE_WATCHER_ADDON"])
         with tempfile.TemporaryDirectory() as directory:
@@ -99,7 +107,9 @@ class PackageTests(unittest.TestCase):
             addon.writeSnapshot(str(watched), str(snapshot), options).result(5)
             (watched / "first.txt").write_text("first")
             events = addon.getEventsSince(str(watched), str(snapshot), options).result(5)
-            self.assertIn(("create", str(watched / "first.txt")), [(item.type, item.path) for item in events])
+            self.assertIn(
+                ("create", str(watched / "first.txt")), [(item.type, item.path) for item in events]
+            )
             received = []
             errors = []
 
@@ -119,7 +129,73 @@ class PackageTests(unittest.TestCase):
             finally:
                 addon.unsubscribe(str(watched), callback, options).result(5)
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_SHARP_ADDON") and os.environ.get("PINEAPPLE_CANVAS_ADDON"), "sharp and canvas addons not configured")
+    @unittest.skipUnless(
+        os.environ.get("PINEAPPLE_VECTOR_ADDON"), "Vectorizer addon not configured"
+    )
+    def test_vectorizer(self):
+        addon = dlopen(os.environ["PINEAPPLE_VECTOR_ADDON"])
+        data = bytes([255, 0, 0, 255]) * 256
+        dimensions = {"width": 16, "height": 16}
+        preset = addon.Preset.Poster
+        svg = addon.vectorizeRawSync(data, dimensions, preset)
+        self.assertIn("<svg", svg)
+        self.assertIn('fill="#FF0000"', svg)
+
+        async def run():
+            controller = AbortController()
+            self.assertEqual(
+                await addon.vectorizeRaw(data, dimensions, preset, controller.signal), svg
+            )
+            image = await addon.readImage(data, dimensions)
+            self.assertEqual((image.width, image.height, bytes(image.pixels)), (16, 16, data))
+            self.assertTrue(await addon.colorExistsInImage(image, {"r": 255, "g": 0, "b": 0}))
+            unused = await addon.findUnusedColorInImage(image)
+            self.assertFalse(await addon.colorExistsInImage(image, unused))
+            self.assertIn("<svg", await addon.optimize(svg))
+            controller.abort()
+
+        asyncio.run(run())
+        self.assertIn("<svg", addon.SvgFile(16, 16).toString())
+        chunks = []
+        addon.vectorizeRawToCallback(
+            data, dimensions, preset, lambda chunk, progress: chunks.append((chunk, progress))
+        )
+        self.assertTrue(wait_for(lambda: chunks and chunks[-1][0].strip() == "</svg>"))
+        self.assertEqual("".join(chunk for chunk, _ in chunks), svg)
+        self.assertEqual(chunks[-1][1], 100)
+
+    @unittest.skipUnless(
+        os.environ.get("PINEAPPLE_VECTOR_ADDON"), "Vectorizer addon not configured"
+    )
+    def test_vectorizer_abort(self):
+        addon = dlopen(os.environ["PINEAPPLE_VECTOR_ADDON"])
+        with tempfile.TemporaryDirectory() as directory:
+            gate_path = Path(directory) / "gate.node"
+            compile_addon("uv_addon.c", gate_path, [ROOT / "vendor/libuv/include"])
+            gate = dlopen(gate_path)
+            blocked = gate.holdWorkers()
+            try:
+                controller = AbortController()
+                data = bytes([255, 0, 0, 255]) * 256
+                dimensions = {"width": 16, "height": 16}
+                job = addon.vectorizeRaw(data, dimensions, addon.Preset.Poster, controller.signal)
+                controller.abort()
+                self.assertTrue(controller.signal.aborted)
+            finally:
+                gate.releaseWorkers()
+                self.assertEqual(blocked.result(5), 4)
+            with self.assertRaises(RuntimeError) as caught:
+                job.result(5)
+            self.assertEqual(caught.exception.name, "AbortError")
+            self.assertEqual(caught.exception.code, "Cancelled")
+            self.assertIn(
+                "<svg", addon.vectorizeRaw(data, dimensions, addon.Preset.Poster).result(5)
+            )
+
+    @unittest.skipUnless(
+        os.environ.get("PINEAPPLE_SHARP_ADDON") and os.environ.get("PINEAPPLE_CANVAS_ADDON"),
+        "sharp and canvas addons not configured",
+    )
     def test_sharp(self):
         canvas_mod = dlopen(os.environ["PINEAPPLE_CANVAS_ADDON"])
         canvas = canvas_mod.CanvasElement(32, 16)

@@ -147,3 +147,39 @@ dispatched = poll(limit=256)
 The return value counts dispatched queue tasks and promise reactions; it does
 not count individual libuv callbacks. No background thread calls Python
 functions directly.
+
+## Abort signals
+
+Use `AbortController` when an addon accepts an `AbortSignal`. The signal is a
+native-visible object with `aborted`, `reason`, `onabort`, `addEventListener()`,
+`removeEventListener()`, and `throwIfAborted()`. Calling `abort(reason)` updates
+the signal and dispatches its abort handlers once, on the owner thread.
+
+```python
+import asyncio
+
+from pineapple import AbortController, dlopen
+
+vectorizer = dlopen("vectorizer.node")
+
+async def trace(data):
+    controller = AbortController()
+    controller.signal.throwIfAborted()
+    pending = vectorizer.vectorize(data, vectorizer.Preset.Poster, controller.signal)
+    timer = asyncio.get_running_loop().call_later(0.1, controller.abort)
+    try:
+        return await pending
+    finally:
+        timer.cancel()
+```
+
+Cancellation depends on the addon. Node-API can cancel work before it starts,
+but cannot interrupt arbitrary native code. The published Vectorizer 0.1.0
+addon rejects cancelled queued work with a RuntimeError whose `name` is
+`"AbortError"` and `code` is `"Cancelled"`. It ignores already-aborted signals,
+so call `signal.throwIfAborted()` before submitting work when needed.
+
+The default abort reason is a Python `AbortError`. The signal is not a complete
+DOM EventTarget implementation. It supports abort listeners and the `once`
+option; dispatch from a different thread and automatic cancellation of Python
+asyncio tasks are not supported.

@@ -21,27 +21,39 @@ void* thread_entry(void* raw) {
 
 } // namespace
 
-unsigned int uv_version() { return UV_VERSION_HEX; }
+unsigned int uv_version() {
+    return UV_VERSION_HEX;
+}
 
-const char* uv_version_string() { return "1.51.0-pineapple"; }
+const char* uv_version_string() {
+    return "1.51.0-pineapple";
+}
 
-int uv_translate_sys_error(int error) { return error <= 0 ? error : -error; }
+int uv_translate_sys_error(int error) {
+    return error <= 0 ? error : -error;
+}
 
 const char* uv_err_name(int error) {
     switch (error) {
-#define XX(code, message) case UV_##code: return #code;
+#define XX(code, message)                                                                          \
+    case UV_##code:                                                                                \
+        return #code;
         UV_ERRNO_MAP(XX)
 #undef XX
-        default: return "UNKNOWN";
+    default:
+        return "UNKNOWN";
     }
 }
 
 const char* uv_strerror(int error) {
     switch (error) {
-#define XX(code, message) case UV_##code: return message;
+#define XX(code, message)                                                                          \
+    case UV_##code:                                                                                \
+        return message;
         UV_ERRNO_MAP(XX)
 #undef XX
-        default: return "Unknown system error";
+    default:
+        return "Unknown system error";
     }
 }
 
@@ -85,7 +97,9 @@ int uv_clock_gettime(uv_clock_id clock, uv_timespec64_t* result) {
     return 0;
 }
 
-int uv_mutex_init(uv_mutex_t* mutex) { return -pthread_mutex_init(mutex, nullptr); }
+int uv_mutex_init(uv_mutex_t* mutex) {
+    return -pthread_mutex_init(mutex, nullptr);
+}
 
 int uv_mutex_init_recursive(uv_mutex_t* mutex) {
     pthread_mutexattr_t attr;
@@ -97,19 +111,43 @@ int uv_mutex_init_recursive(uv_mutex_t* mutex) {
     return -result;
 }
 
-void uv_mutex_destroy(uv_mutex_t* mutex) { pthread_mutex_destroy(mutex); }
-void uv_mutex_lock(uv_mutex_t* mutex) { pthread_mutex_lock(mutex); }
-int uv_mutex_trylock(uv_mutex_t* mutex) { return -pthread_mutex_trylock(mutex); }
-void uv_mutex_unlock(uv_mutex_t* mutex) { pthread_mutex_unlock(mutex); }
+void uv_mutex_destroy(uv_mutex_t* mutex) {
+    pthread_mutex_destroy(mutex);
+}
+void uv_mutex_lock(uv_mutex_t* mutex) {
+    pthread_mutex_lock(mutex);
+}
+int uv_mutex_trylock(uv_mutex_t* mutex) {
+    return -pthread_mutex_trylock(mutex);
+}
+void uv_mutex_unlock(uv_mutex_t* mutex) {
+    pthread_mutex_unlock(mutex);
+}
 
-int uv_rwlock_init(uv_rwlock_t* lock) { return -pthread_rwlock_init(lock, nullptr); }
-void uv_rwlock_destroy(uv_rwlock_t* lock) { pthread_rwlock_destroy(lock); }
-void uv_rwlock_rdlock(uv_rwlock_t* lock) { pthread_rwlock_rdlock(lock); }
-int uv_rwlock_tryrdlock(uv_rwlock_t* lock) { return -pthread_rwlock_tryrdlock(lock); }
-void uv_rwlock_rdunlock(uv_rwlock_t* lock) { pthread_rwlock_unlock(lock); }
-void uv_rwlock_wrlock(uv_rwlock_t* lock) { pthread_rwlock_wrlock(lock); }
-int uv_rwlock_trywrlock(uv_rwlock_t* lock) { return -pthread_rwlock_trywrlock(lock); }
-void uv_rwlock_wrunlock(uv_rwlock_t* lock) { pthread_rwlock_unlock(lock); }
+int uv_rwlock_init(uv_rwlock_t* lock) {
+    return -pthread_rwlock_init(lock, nullptr);
+}
+void uv_rwlock_destroy(uv_rwlock_t* lock) {
+    pthread_rwlock_destroy(lock);
+}
+void uv_rwlock_rdlock(uv_rwlock_t* lock) {
+    pthread_rwlock_rdlock(lock);
+}
+int uv_rwlock_tryrdlock(uv_rwlock_t* lock) {
+    return -pthread_rwlock_tryrdlock(lock);
+}
+void uv_rwlock_rdunlock(uv_rwlock_t* lock) {
+    pthread_rwlock_unlock(lock);
+}
+void uv_rwlock_wrlock(uv_rwlock_t* lock) {
+    pthread_rwlock_wrlock(lock);
+}
+int uv_rwlock_trywrlock(uv_rwlock_t* lock) {
+    return -pthread_rwlock_trywrlock(lock);
+}
+void uv_rwlock_wrunlock(uv_rwlock_t* lock) {
+    pthread_rwlock_unlock(lock);
+}
 
 int uv_cond_init(uv_cond_t* cond) {
 #ifdef __APPLE__
@@ -125,10 +163,18 @@ int uv_cond_init(uv_cond_t* cond) {
 #endif
 }
 
-void uv_cond_destroy(uv_cond_t* cond) { pthread_cond_destroy(cond); }
-void uv_cond_signal(uv_cond_t* cond) { pthread_cond_signal(cond); }
-void uv_cond_broadcast(uv_cond_t* cond) { pthread_cond_broadcast(cond); }
-void uv_cond_wait(uv_cond_t* cond, uv_mutex_t* mutex) { pthread_cond_wait(cond, mutex); }
+void uv_cond_destroy(uv_cond_t* cond) {
+    pthread_cond_destroy(cond);
+}
+void uv_cond_signal(uv_cond_t* cond) {
+    pthread_cond_signal(cond);
+}
+void uv_cond_broadcast(uv_cond_t* cond) {
+    pthread_cond_broadcast(cond);
+}
+void uv_cond_wait(uv_cond_t* cond, uv_mutex_t* mutex) {
+    pthread_cond_wait(cond, mutex);
+}
 
 int uv_cond_timedwait(uv_cond_t* cond, uv_mutex_t* mutex, uint64_t timeout) {
     timespec value;
@@ -148,11 +194,21 @@ int uv_cond_timedwait(uv_cond_t* cond, uv_mutex_t* mutex, uint64_t timeout) {
 #endif
 }
 
-void uv_once(uv_once_t* once, void (*callback)(void)) { pthread_once(once, callback); }
-int uv_key_create(uv_key_t* key) { return -pthread_key_create(key, nullptr); }
-void uv_key_delete(uv_key_t* key) { pthread_key_delete(*key); }
-void* uv_key_get(uv_key_t* key) { return pthread_getspecific(*key); }
-void uv_key_set(uv_key_t* key, void* value) { pthread_setspecific(*key, value); }
+void uv_once(uv_once_t* once, void (*callback)(void)) {
+    pthread_once(once, callback);
+}
+int uv_key_create(uv_key_t* key) {
+    return -pthread_key_create(key, nullptr);
+}
+void uv_key_delete(uv_key_t* key) {
+    pthread_key_delete(*key);
+}
+void* uv_key_get(uv_key_t* key) {
+    return pthread_getspecific(*key);
+}
+void uv_key_set(uv_key_t* key, void* value) {
+    pthread_setspecific(*key, value);
+}
 
 int uv_thread_create_ex(uv_thread_t* thread, const uv_thread_options_t* options,
                         uv_thread_cb callback, void* argument) {
@@ -177,7 +233,15 @@ int uv_thread_create(uv_thread_t* thread, uv_thread_cb callback, void* argument)
     return uv_thread_create_ex(thread, nullptr, callback, argument);
 }
 
-uv_thread_t uv_thread_self() { return pthread_self(); }
-int uv_thread_join(uv_thread_t* thread) { return -pthread_join(*thread, nullptr); }
-int uv_thread_detach(uv_thread_t* thread) { return -pthread_detach(*thread); }
-int uv_thread_equal(const uv_thread_t* left, const uv_thread_t* right) { return pthread_equal(*left, *right); }
+uv_thread_t uv_thread_self() {
+    return pthread_self();
+}
+int uv_thread_join(uv_thread_t* thread) {
+    return -pthread_join(*thread, nullptr);
+}
+int uv_thread_detach(uv_thread_t* thread) {
+    return -pthread_detach(*thread);
+}
+int uv_thread_equal(const uv_thread_t* left, const uv_thread_t* right) {
+    return pthread_equal(*left, *right);
+}
