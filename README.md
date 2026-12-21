@@ -1,0 +1,98 @@
+# Pineapple
+
+Pineapple loads Node-API native addons directly into CPython. It resolves the
+Node-API C symbols that a `.node` library imports and maps the values returned
+by its native functions to Python objects.
+
+No Node.js process, JavaScript engine, or recompilation of the addon is required.
+
+## Installation
+
+Python 3.12 or later, a C++17 compiler, and Linux or macOS are required.
+
+```sh
+git clone https://github.com/twlite/pineapple.git
+cd pineapple
+python -m pip install .
+```
+
+## Usage
+
+`dlopen()` takes the path to a native addon and returns its exports. Functions
+and classes can be called directly, and native properties are available as
+Python attributes.
+
+```python
+from pineapple import dlopen
+
+addon = dlopen("./math.node")
+print(addon.add(20, 22))
+```
+
+For example, the native binding shipped by
+[`@napi-rs/canvas`](https://github.com/Brooooooklyn/canvas) exports
+`CanvasElement` as a constructor. Its `createCanvas()` helper belongs to the
+JavaScript package wrapper rather than the native library.
+
+```python
+from pathlib import Path
+from pineapple import dlopen
+
+canvas_mod = dlopen("./skia.linux-x64-gnu.node")
+
+canvas = canvas_mod.CanvasElement(640, 480)
+ctx = canvas.getContext("2d")
+
+ctx.fillStyle = "#ffcc33"
+ctx.fillRect(0, 0, 640, 480)
+
+Path("canvas.png").write_bytes(bytes(canvas.encodeSync("png")))
+```
+
+Native promises can be awaited from asyncio, or resolved synchronously using
+`.result()`.
+
+```python
+async def save_canvas():
+    png = await canvas.encode("png")
+    Path("canvas.png").write_bytes(bytes(png))
+```
+
+Native buffers and typed arrays implement Python's buffer protocol.
+
+```python
+pixels = ctx.getImageData(0, 0, 1, 1)
+assert list(memoryview(pixels.data)) == [255, 204, 51, 255]
+```
+
+See [the Python API](docs/python-api.md) for argument conversion, constructors,
+callbacks, promises, and memory ownership.
+
+## Compatibility
+
+Pineapple exports all 155 stable C ABI symbols declared by Node-API version 10.
+The implementation covers values, properties, native functions and classes,
+references, scopes, exceptions, external data, buffers, typed arrays, promises,
+async work, thread-safe functions, and environment lifecycle hooks.
+
+The ABI inventory is not a claim of complete behavioral compatibility with
+Node.js. In particular, Pineapple does not execute JavaScript. Addons which use
+`napi_run_script()`, import V8 internals, or rely on the JavaScript side of an
+npm package may not work. There is no npm module loader.
+
+The test suite includes actual precompiled canvas, xxHash, and bcrypt addons,
+as well as C fixtures compiled against the upstream Node-API headers.
+
+See [compatibility](docs/compatibility.md) for the supported features and
+remaining differences, and [development](docs/development.md) for build and
+test instructions.
+
+## Security
+
+A Node-API addon is native executable code. Loading one gives it the same
+access to memory, files, and system resources as the Python process. Load
+only addons you trust. Pineapple does not provide a sandbox.
+
+## License
+
+MIT. The vendored Node-API headers remain under their original Node.js license.
