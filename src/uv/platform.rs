@@ -11,11 +11,13 @@ export!(
         UV_VERSION_HEX
     }
 );
+
 export!(
     fn uv_version_string() -> *const c_char {
         c"1.51.0-pynapil".as_ptr()
     }
 );
+
 export!(
     fn uv_err_name(error: i32) -> *const c_char {
         ERRORS
@@ -24,6 +26,7 @@ export!(
             .map_or(c"UNKNOWN".as_ptr(), |item| item.1.as_ptr())
     }
 );
+
 export!(
     fn uv_strerror(error: i32) -> *const c_char {
         ERRORS
@@ -32,6 +35,7 @@ export!(
             .map_or(c"Unknown system error".as_ptr(), |item| item.2.as_ptr())
     }
 );
+
 unsafe fn copy_error(message: *const c_char, buffer: *mut c_char, size: usize) -> *mut c_char {
     if !buffer.is_null() && size != 0 {
         let len = CStr::from_ptr(message).to_bytes().len().min(size - 1);
@@ -40,16 +44,19 @@ unsafe fn copy_error(message: *const c_char, buffer: *mut c_char, size: usize) -
     }
     buffer
 }
+
 export!(
     fn uv_strerror_r(error: i32, buffer: *mut c_char, size: usize) -> *mut c_char {
         copy_error(uv_strerror(error), buffer, size)
     }
 );
+
 export!(
     fn uv_err_name_r(error: i32, buffer: *mut c_char, size: usize) -> *mut c_char {
         copy_error(uv_err_name(error), buffer, size)
     }
 );
+
 export!(
     fn uv_buf_init(base: *mut c_char, length: u32) -> uv_buf_t {
         uv_buf_t {
@@ -58,11 +65,13 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_sleep(ms: u32) -> () {
         thread::sleep(Duration::from_millis(ms.into()));
     }
 );
+
 export!(
     fn uv_gettimeofday(result: *mut uv_timeval64_t) -> i32 {
         if result.is_null() {
@@ -76,6 +85,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_clock_gettime(clock: uv_clock_id, result: *mut uv_timespec64_t) -> i32 {
         if result.is_null() {
@@ -105,6 +115,7 @@ mod unix {
             .raw_os_error()
             .unwrap_or(libc::EIO)
     }
+
     pub unsafe fn poll_init(fd: usize) -> i32 {
         let Ok(fd) = i32::try_from(fd) else {
             return UV_EBADF;
@@ -118,6 +129,7 @@ mod unix {
         }
         0
     }
+
     pub unsafe fn poll_fd(fd: usize, events: i32) -> Option<(i32, i32)> {
         let mut requested = 0;
         if events & UV_READABLE as i32 != 0 {
@@ -167,16 +179,19 @@ mod unix {
         }
         (status != 0 || ready != 0).then_some((status, ready as i32))
     }
+
     export!(
         fn uv_translate_sys_error(error: i32) -> i32 {
             if error <= 0 { error } else { -error }
         }
     );
+
     export!(
         fn uv_mutex_init(mutex: *mut uv_mutex_t) -> i32 {
             -libc::pthread_mutex_init(mutex.cast(), null())
         }
     );
+
     export!(
         fn uv_mutex_init_recursive(mutex: *mut uv_mutex_t) -> i32 {
             let mut attr = std::mem::zeroed::<libc::pthread_mutexattr_t>();
@@ -232,6 +247,7 @@ mod unix {
             {
                 -libc::pthread_cond_init(cond.cast(), null())
             }
+
             #[cfg(not(target_os = "macos"))]
             {
                 let mut attr = std::mem::zeroed::<libc::pthread_condattr_t>();
@@ -256,16 +272,19 @@ mod unix {
             libc::pthread_cond_wait(cond.cast(), mutex.cast());
         }
     );
+
     export!(
         fn uv_cond_timedwait(cond: *mut uv_cond_t, mutex: *mut uv_mutex_t, timeout: u64) -> i32 {
             let mut time = libc::timespec {
                 tv_sec: (timeout / 1_000_000_000) as _,
                 tv_nsec: (timeout % 1_000_000_000) as _,
             };
+
             #[cfg(target_os = "macos")]
             {
                 -libc::pthread_cond_timedwait_relative_np(cond.cast(), mutex.cast(), &time)
             }
+
             #[cfg(not(target_os = "macos"))]
             {
                 let mut now = std::mem::zeroed::<libc::timespec>();
@@ -285,35 +304,42 @@ mod unix {
     unsafe extern "C" {
         fn pthread_once(once: *mut uv_once_t, callback: Option<unsafe extern "C" fn()>) -> i32;
     }
+
     export!(
         fn uv_once(once: *mut uv_once_t, callback: Option<unsafe extern "C" fn()>) -> () {
             pthread_once(once, callback);
         }
     );
+
     export!(
         fn uv_key_create(key: *mut uv_key_t) -> i32 {
             -libc::pthread_key_create(key.cast(), None)
         }
     );
+
     export!(
         fn uv_key_delete(key: *mut uv_key_t) -> () {
             libc::pthread_key_delete(*key as _);
         }
     );
+
     export!(
         fn uv_key_get(key: *mut uv_key_t) -> *mut c_void {
             libc::pthread_getspecific(*key as _)
         }
     );
+
     export!(
         fn uv_key_set(key: *mut uv_key_t, value: *mut c_void) -> () {
             libc::pthread_setspecific(*key as _, value);
         }
     );
+
     struct ThreadEntry {
         callback: uv_thread_cb,
         argument: usize,
     }
+
     extern "C" fn thread_entry(raw: *mut c_void) -> *mut c_void {
         unsafe {
             let entry = Box::from_raw(raw.cast::<ThreadEntry>());
@@ -321,6 +347,7 @@ mod unix {
             null_mut()
         }
     }
+
     export!(
         fn uv_thread_create_ex(
             thread: *mut uv_thread_t,
@@ -359,6 +386,7 @@ mod unix {
             -result
         }
     );
+
     export!(
         fn uv_thread_create(
             thread: *mut uv_thread_t,
@@ -368,27 +396,32 @@ mod unix {
             uv_thread_create_ex(thread, null(), callback, argument)
         }
     );
+
     export!(
         fn uv_thread_self() -> uv_thread_t {
             libc::pthread_self() as _
         }
     );
+
     export!(
         fn uv_thread_join(thread: *mut uv_thread_t) -> i32 {
             -libc::pthread_join(*thread as _, null_mut())
         }
     );
+
     export!(
         fn uv_thread_detach(thread: *mut uv_thread_t) -> i32 {
             -libc::pthread_detach(*thread as _)
         }
     );
+
     export!(
         fn uv_thread_equal(left: *const uv_thread_t, right: *const uv_thread_t) -> i32 {
             libc::pthread_equal(*left as _, *right as _)
         }
     );
 }
+
 #[cfg(unix)]
 pub use unix::{poll_fd, poll_init};
 

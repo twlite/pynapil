@@ -43,6 +43,20 @@ a JavaScript engine.
 - Keep comments for ownership, threading, ABI contracts, and other behavior
   which is not apparent from the implementation. Avoid comments that repeat code.
 
+## Code style
+
+- Separate functions, methods, types, implementation blocks, and macro invocations
+  with a blank line. Separate logical stages inside longer functions where it helps
+  readability. Do not insert blank lines mechanically between every statement.
+- Document non-obvious interfaces and invariants with Rustdoc. Explain ownership,
+  lifetimes, threading, and ABI requirements rather than restating signatures.
+- Include a `# Safety` section for unsafe interfaces when callers must uphold
+  invariants. For exported ABI functions, follow the upstream contract and document
+  host-specific requirements where they differ.
+- Keep Python docstrings and C fixture comments focused on behavior and contracts.
+- Run formatters, then review spacing manually; rustfmt does not insert all
+  useful blank lines.
+
 ## Validation
 
 ```sh

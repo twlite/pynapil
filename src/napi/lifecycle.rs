@@ -11,6 +11,7 @@ unsafe fn open_scope(env: napi_env, result: *mut *mut Scope, escapable: bool) ->
     (*state(env)).scopes.push(scope);
     status(env, napi_ok)
 }
+
 unsafe fn close(env: napi_env, scope: *mut Scope, escapable: bool) -> napi_status {
     enter!(env);
     require!(env, !scope.is_null());
@@ -21,16 +22,19 @@ unsafe fn close(env: napi_env, scope: *mut Scope, escapable: bool) -> napi_statu
     close_scope(env);
     status(env, napi_ok)
 }
+
 export!(
     fn napi_open_handle_scope(env: napi_env, result: *mut napi_handle_scope) -> napi_status {
         open_scope(env, result.cast(), false)
     }
 );
+
 export!(
     fn napi_close_handle_scope(env: napi_env, scope: napi_handle_scope) -> napi_status {
         close(env, scope.cast(), false)
     }
 );
+
 export!(
     fn napi_open_escapable_handle_scope(
         env: napi_env,
@@ -39,6 +43,7 @@ export!(
         open_scope(env, result.cast(), true)
     }
 );
+
 export!(
     fn napi_close_escapable_handle_scope(
         env: napi_env,
@@ -47,6 +52,7 @@ export!(
         close(env, scope.cast(), true)
     }
 );
+
 export!(
     fn napi_escape_handle(
         env: napi_env,
@@ -75,12 +81,14 @@ export!(
     }
 );
 
+/// Tracks strong and weak Python references for a Node-API reference.
 struct Reference {
     env: napi_env,
     strong: Ref,
     weak: Ref,
     count: u32,
 }
+
 unsafe fn reference_value(reference: *const Reference) -> *mut PyObject {
     if !(*reference).strong.is_null() {
         return (*reference).strong.get();
@@ -95,6 +103,7 @@ unsafe fn reference_value(reference: *const Reference) -> *mut PyObject {
         value
     }
 }
+
 export!(
     fn napi_create_reference(
         env: napi_env,
@@ -126,6 +135,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_delete_reference(env: napi_env, reference: napi_ref) -> napi_status {
         let reference = reference.cast::<Reference>();
@@ -137,6 +147,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_reference_ref(env: napi_env, reference: napi_ref, result: *mut u32) -> napi_status {
         enter!(env);
@@ -159,6 +170,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_reference_unref(env: napi_env, reference: napi_ref, result: *mut u32) -> napi_status {
         enter!(env);
@@ -177,6 +189,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_reference_value(
         env: napi_env,
@@ -193,16 +206,19 @@ export!(
         status(env, napi_ok)
     }
 );
+
 struct Wrapped {
     env: napi_env,
     data: *mut c_void,
     finalizer: Ref,
 }
+
 unsafe extern "C" fn destroy_wrap(capsule: *mut PyObject) {
     drop(Box::from_raw(
         PyCapsule_GetPointer(capsule, c"pynapil.wrap".as_ptr()).cast::<Wrapped>(),
     ));
 }
+
 unsafe fn unwrap(object: *mut PyObject) -> (Ref, *mut Wrapped) {
     let capsule = attr(object, c"_napi_wrap");
     if capsule.is_null() {
@@ -212,6 +228,7 @@ unsafe fn unwrap(object: *mut PyObject) -> (Ref, *mut Wrapped) {
     let wrapped = PyCapsule_GetPointer(capsule.get(), c"pynapil.wrap".as_ptr()).cast::<Wrapped>();
     (capsule, wrapped)
 }
+
 export!(
     fn napi_wrap(
         env: napi_env,
@@ -264,6 +281,7 @@ export!(
         }
     }
 );
+
 export!(
     fn napi_unwrap(env: napi_env, object: napi_value, result: *mut *mut c_void) -> napi_status {
         value!(env, object, receiver);
@@ -274,6 +292,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_remove_wrap(
         env: napi_env,
@@ -296,11 +315,13 @@ export!(
         status(env, napi_ok)
     }
 );
+
 unsafe extern "C" fn destroy_external(capsule: *mut PyObject) {
     drop(Box::from_raw(
         PyCapsule_GetPointer(capsule, c"pynapil.external".as_ptr()).cast::<usize>(),
     ));
 }
+
 export!(
     fn napi_create_external(
         env: napi_env,
@@ -332,6 +353,7 @@ export!(
         save(env, result, object)
     }
 );
+
 export!(
     fn napi_get_value_external(
         env: napi_env,
@@ -352,6 +374,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_add_finalizer(
         env: napi_env,
@@ -374,11 +397,13 @@ export!(
         }
     }
 );
+
 unsafe extern "C" fn destroy_tag(capsule: *mut PyObject) {
     drop(Box::from_raw(
         PyCapsule_GetPointer(capsule, c"pynapil.tag".as_ptr()).cast::<napi_type_tag>(),
     ));
 }
+
 export!(
     fn napi_type_tag_object(
         env: napi_env,
@@ -406,6 +431,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_check_object_type_tag(
         env: napi_env,
@@ -430,6 +456,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_set_instance_data(
         env: napi_env,
@@ -445,6 +472,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_instance_data(env: napi_env, result: *mut *mut c_void) -> napi_status {
         require!(env, owner(env) && !result.is_null());
@@ -452,6 +480,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_add_env_cleanup_hook(
         env: napi_env,
@@ -471,6 +500,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_remove_env_cleanup_hook(
         env: napi_env,

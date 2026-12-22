@@ -11,6 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 type Job = Box<dyn FnOnce() + Send>;
+/// Shared native worker pool for Node-API and libuv requests.
 struct Pool {
     tasks: Mutex<VecDeque<Job>>,
     ready: Condvar,
@@ -37,6 +38,7 @@ static POOL: LazyLock<Arc<Pool>> = LazyLock::new(|| {
     }
     pool
 });
+/// Schedules native work on the shared worker pool.
 pub fn submit(run: impl FnOnce() + Send + 'static) {
     POOL.tasks.lock().unwrap().push_back(Box::new(run));
     POOL.ready.notify_one();
@@ -46,6 +48,7 @@ struct Context {
     object: Ref,
     entered: bool,
 }
+
 impl Context {
     unsafe fn new(context: *mut PyObject) -> Self {
         let object = Ref::new(PyContext_Copy(context));
@@ -53,6 +56,7 @@ impl Context {
         Self { object, entered }
     }
 }
+
 impl Drop for Context {
     fn drop(&mut self) {
         unsafe {
@@ -67,6 +71,7 @@ struct Deferred {
     env: napi_env,
     promise: Ref,
 }
+
 export!(
     fn napi_create_promise(
         env: napi_env,
@@ -90,6 +95,7 @@ export!(
         ret
     }
 );
+
 unsafe fn settle(
     env: napi_env,
     deferred: napi_deferred,
@@ -110,6 +116,7 @@ unsafe fn settle(
     drop(Box::from_raw(deferred));
     status(env, napi_ok)
 }
+
 export!(
     fn napi_resolve_deferred(
         env: napi_env,
@@ -119,6 +126,7 @@ export!(
         settle(env, deferred, value, false)
     }
 );
+
 export!(
     fn napi_reject_deferred(
         env: napi_env,
@@ -128,6 +136,7 @@ export!(
         settle(env, deferred, value, true)
     }
 );
+
 export!(
     fn napi_is_promise(env: napi_env, value: napi_value, result: *mut bool) -> napi_status {
         value!(env, value, object);
@@ -143,10 +152,12 @@ struct AsyncContext {
     _name: Ref,
     python: Ref,
 }
+
 struct CallbackScope {
     env: napi_env,
     python: Ref,
 }
+
 export!(
     fn napi_async_init(
         env: napi_env,
@@ -176,6 +187,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_async_destroy(env: napi_env, context: napi_async_context) -> napi_status {
         enter!(env);
@@ -185,6 +197,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_make_callback(
         env: napi_env,
@@ -210,6 +223,7 @@ export!(
         super::objects::napi_call_function(env, receiver, func, argc, argv, result)
     }
 );
+
 export!(
     fn napi_open_callback_scope(
         env: napi_env,
@@ -231,6 +245,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_close_callback_scope(env: napi_env, scope: napi_callback_scope) -> napi_status {
         enter!(env);
@@ -250,6 +265,7 @@ const RUNNING: u8 = 2;
 const READY: u8 = 3;
 const DONE: u8 = 4;
 const CANCELLED: u8 = 5;
+/// Tracks a native async request across execution and owner-thread completion.
 struct Work {
     id: usize,
     env: usize,
@@ -266,6 +282,7 @@ static WORK_CHANGED: Condvar = Condvar::new();
 fn work(handle: napi_async_work) -> Option<Arc<Work>> {
     WORKS.lock().unwrap().get(&(handle as usize)).cloned()
 }
+
 export!(
     fn napi_create_async_work(
         env: napi_env,
@@ -303,6 +320,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_delete_async_work(env: napi_env, handle: napi_async_work) -> napi_status {
         require!(env, owner(env));
@@ -318,6 +336,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_queue_async_work(env: napi_env, handle: napi_async_work) -> napi_status {
         let Some(work) = work(handle).filter(|work| work.env == env as usize) else {
@@ -361,6 +380,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_cancel_async_work(env: napi_env, handle: napi_async_work) -> napi_status {
         let Some(work) = work(handle).filter(|work| work.env == env as usize) else {
@@ -381,6 +401,7 @@ export!(
     }
 );
 
+/// Shared state for a thread-safe function and its pending callbacks.
 struct Threadsafe {
     id: usize,
     env: usize,
@@ -394,6 +415,7 @@ struct Threadsafe {
     state: Mutex<ThreadsafeState>,
     space: Condvar,
 }
+
 struct ThreadsafeState {
     threads: usize,
     queued: usize,
@@ -407,6 +429,7 @@ static FUNCTIONS: LazyLock<Mutex<HashMap<usize, Arc<Threadsafe>>>> =
 fn function(handle: napi_threadsafe_function) -> Option<Arc<Threadsafe>> {
     FUNCTIONS.lock().unwrap().get(&(handle as usize)).cloned()
 }
+
 unsafe fn finish(function: &Arc<Threadsafe>, state: &mut ThreadsafeState) {
     if state.finalized
         || !state.closing
@@ -430,6 +453,7 @@ unsafe fn finish(function: &Arc<Threadsafe>, state: &mut ThreadsafeState) {
         FUNCTIONS.lock().unwrap().remove(&function.id);
     });
 }
+
 export!(
     fn napi_create_threadsafe_function(
         env: napi_env,
@@ -494,6 +518,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_threadsafe_function_context(
         handle: napi_threadsafe_function,
@@ -509,6 +534,7 @@ export!(
         napi_ok
     }
 );
+
 export!(
     fn napi_call_threadsafe_function(
         handle: napi_threadsafe_function,
@@ -573,6 +599,7 @@ export!(
         napi_ok
     }
 );
+
 export!(
     fn napi_acquire_threadsafe_function(handle: napi_threadsafe_function) -> napi_status {
         let Some(function) = function(handle) else {
@@ -586,6 +613,7 @@ export!(
         napi_ok
     }
 );
+
 export!(
     fn napi_release_threadsafe_function(
         handle: napi_threadsafe_function,
@@ -630,6 +658,7 @@ struct AsyncCleanup {
     data: usize,
     removed: AtomicBool,
 }
+
 export!(
     fn napi_add_async_cleanup_hook(
         env: napi_env,
@@ -651,6 +680,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_remove_async_cleanup_hook(handle: napi_async_cleanup_hook_handle) -> napi_status {
         let handle = handle.cast::<AsyncCleanup>();
@@ -660,6 +690,7 @@ export!(
         status((*handle).env as _, napi_ok)
     }
 );
+
 pub unsafe fn shutdown(env: napi_env) {
     let functions: Vec<_> = FUNCTIONS
         .lock()

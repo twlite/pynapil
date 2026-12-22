@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// Stores native memory exposed through the Python buffer protocol.
 #[repr(C)]
 struct Backing {
     head: PyObject,
@@ -37,6 +38,7 @@ unsafe extern "C" fn dealloc(object: *mut PyObject) {
     free(object.cast());
     Py_DECREF(ty.cast());
 }
+
 unsafe extern "C" fn get_buffer(object: *mut PyObject, view: *mut Py_buffer, flags: i32) -> i32 {
     let backing = object.cast::<Backing>();
     PyBuffer_FillInfo(
@@ -48,6 +50,7 @@ unsafe extern "C" fn get_buffer(object: *mut PyObject, view: *mut Py_buffer, fla
         flags,
     )
 }
+
 pub unsafe fn initialize(module: *mut PyObject) -> bool {
     let mut slots = [
         PyType_Slot {
@@ -77,6 +80,7 @@ pub unsafe fn initialize(module: *mut PyObject) -> bool {
     BACKING.store(ty as usize, Ordering::Release);
     PyModule_AddObjectRef(module, c"Backing".as_ptr(), ty) == 0
 }
+
 unsafe fn backing(
     env: napi_env,
     size: usize,
@@ -111,6 +115,7 @@ unsafe fn backing(
     }
     Ref::new(memory.cast())
 }
+
 unsafe fn binary(
     memory: *mut PyObject,
     kind: i32,
@@ -129,6 +134,8 @@ unsafe fn binary(
         ],
     )
 }
+
+/// Describes the backing memory and view metadata of a binary value.
 struct BinaryInfo {
     memory: Ref,
     arraybuffer: Ref,
@@ -137,6 +144,7 @@ struct BinaryInfo {
     offset: usize,
     detached: bool,
 }
+
 impl BinaryInfo {
     unsafe fn data(&self) -> *mut c_void {
         let address = (*self.memory.get().cast::<Backing>()).data;
@@ -147,6 +155,7 @@ impl BinaryInfo {
         }
     }
 }
+
 unsafe fn inspect(object: *mut PyObject) -> Option<BinaryInfo> {
     if !instance(object, c"_Binary") {
         return None;
@@ -197,6 +206,7 @@ unsafe fn inspect(object: *mut PyObject) -> Option<BinaryInfo> {
         detached,
     })
 }
+
 unsafe fn make_binary(
     env: napi_env,
     size: usize,
@@ -234,6 +244,7 @@ unsafe fn make_binary(
     }
     save(env, result, object)
 }
+
 pub unsafe extern "C" fn python_buffer(_: *mut PyObject, arg: *mut PyObject) -> *mut PyObject {
     let mut input: Py_buffer = std::mem::zeroed();
     if PyObject_GetBuffer(arg, &mut input, PyBUF_CONTIG_RO) < 0 {
@@ -258,12 +269,14 @@ pub unsafe extern "C" fn python_buffer(_: *mut PyObject, arg: *mut PyObject) -> 
     }
     binary(storage.get(), BUFFER, size, 0, parent.get()).release()
 }
+
 fn width(kind: i32) -> usize {
     [1, 1, 1, 2, 2, 4, 4, 4, 8, 8, 8, 2]
         .get(kind as usize)
         .copied()
         .unwrap_or(1)
 }
+
 unsafe fn create_view(
     env: napi_env,
     kind: i32,
@@ -341,6 +354,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_create_external_arraybuffer(
         env: napi_env,
@@ -363,6 +377,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_create_buffer(
         env: napi_env,
@@ -383,6 +398,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_create_buffer_copy(
         env: napi_env,
@@ -406,6 +422,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_create_external_buffer(
         env: napi_env,
@@ -428,6 +445,7 @@ export!(
         )
     }
 );
+
 export!(
     fn node_api_create_buffer_from_arraybuffer(
         env: napi_env,
@@ -468,6 +486,7 @@ info!(
     napi_get_arraybuffer_info,
     ARRAYBUFFER, napi_arraybuffer_expected
 );
+
 export!(
     fn napi_create_typedarray(
         env: napi_env,
@@ -481,6 +500,7 @@ export!(
         create_view(env, typ as i32, arraybuffer, offset, length, result)
     }
 );
+
 export!(
     fn napi_get_typedarray_info(
         env: napi_env,
@@ -517,6 +537,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_create_dataview(
         env: napi_env,
@@ -528,6 +549,7 @@ export!(
         create_view(env, DATAVIEW, arraybuffer, offset, length, result)
     }
 );
+
 export!(
     fn napi_get_dataview_info(
         env: napi_env,
@@ -556,6 +578,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_detach_arraybuffer(env: napi_env, value: napi_value) -> napi_status {
         value!(env, value, object);
@@ -568,6 +591,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_is_detached_arraybuffer(
         env: napi_env,

@@ -15,6 +15,7 @@ unsafe fn property_get(
     }
     save(env, result, make(c"_get_property", &[receiver, key]))
 }
+
 unsafe fn property_set(
     env: napi_env,
     object: napi_value,
@@ -34,6 +35,7 @@ unsafe fn property_set(
         status(env, napi_ok)
     }
 }
+
 unsafe fn property_has(
     env: napi_env,
     object: napi_value,
@@ -56,6 +58,7 @@ unsafe fn property_has(
     *result = answer.get() == Py_True();
     status(env, napi_ok)
 }
+
 unsafe fn property_delete(
     env: napi_env,
     object: napi_value,
@@ -88,6 +91,7 @@ export!(
         property_get(env, object, name, result)
     }
 );
+
 export!(
     fn napi_set_property(
         env: napi_env,
@@ -99,6 +103,7 @@ export!(
         property_set(env, object, name, value)
     }
 );
+
 export!(
     fn napi_has_property(
         env: napi_env,
@@ -110,6 +115,7 @@ export!(
         property_has(env, object, name, false, result)
     }
 );
+
 export!(
     fn napi_has_own_property(
         env: napi_env,
@@ -124,6 +130,7 @@ export!(
         property_has(env, object, name, true, result)
     }
 );
+
 export!(
     fn napi_delete_property(
         env: napi_env,
@@ -179,6 +186,7 @@ export!(
         save(env, result, attr(receiver, c"_prototype"))
     }
 );
+
 export!(
     fn napi_get_property_names(
         env: napi_env,
@@ -195,6 +203,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_get_all_property_names(
         env: napi_env,
@@ -286,6 +295,7 @@ unsafe fn define(
         status(env, napi_ok)
     }
 }
+
 export!(
     fn napi_define_properties(
         env: napi_env,
@@ -307,6 +317,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_is_array(env: napi_env, value: napi_value, result: *mut bool) -> napi_status {
         value!(env, value, object);
@@ -315,6 +326,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_array_length(env: napi_env, value: napi_value, result: *mut u32) -> napi_status {
         value!(env, value, object);
@@ -330,6 +342,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_create_function(
         env: napi_env,
@@ -348,6 +361,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_call_function(
         env: napi_env,
@@ -377,6 +391,7 @@ export!(
         }
     }
 );
+
 export!(
     fn napi_new_instance(
         env: napi_env,
@@ -397,6 +412,7 @@ export!(
         save(env, result, make(c"_construct", &[function, args.get()]))
     }
 );
+
 export!(
     fn napi_instanceof(
         env: napi_env,
@@ -418,6 +434,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_cb_info(
         env: napi_env,
@@ -453,6 +470,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_new_target(
         env: napi_env,
@@ -469,6 +487,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_define_class(
         env: napi_env,

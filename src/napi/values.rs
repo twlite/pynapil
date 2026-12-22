@@ -13,38 +13,45 @@ export!(
         napi_ok
     }
 );
+
 export!(
     fn napi_get_undefined(env: napi_env, result: *mut napi_value) -> napi_status {
         borrowed(env, result, undefined())
     }
 );
+
 export!(
     fn napi_get_null(env: napi_env, result: *mut napi_value) -> napi_status {
         borrowed(env, result, Py_None())
     }
 );
+
 export!(
     fn napi_get_global(env: napi_env, result: *mut napi_value) -> napi_status {
         enter!(env);
         borrowed(env, result, (*state(env)).global.get())
     }
 );
+
 export!(
     fn napi_get_boolean(env: napi_env, flag: bool, result: *mut napi_value) -> napi_status {
         borrowed(env, result, if flag { Py_True() } else { Py_False() })
     }
 );
+
 export!(
     fn napi_create_object(env: napi_env, result: *mut napi_value) -> napi_status {
         enter!(env);
         save(env, result, make(c"Object", &[]))
     }
 );
+
 export!(
     fn napi_create_array(env: napi_env, result: *mut napi_value) -> napi_status {
         napi_create_array_with_length(env, 0, result)
     }
 );
+
 export!(
     fn napi_create_array_with_length(
         env: napi_env,
@@ -258,6 +265,7 @@ export!(
         save(env, result, make(c"Symbol", &[value]))
     }
 );
+
 export!(
     fn node_api_symbol_for(
         env: napi_env,
@@ -273,6 +281,7 @@ export!(
         save(env, result, make(c"_symbol_for", &[get(env, name)]))
     }
 );
+
 export!(
     fn napi_typeof(env: napi_env, value: napi_value, result: *mut napi_valuetype) -> napi_status {
         value!(env, value, object);
@@ -281,6 +290,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 unsafe fn number(env: napi_env, value: napi_value) -> Result<f64, napi_status> {
     let object = get(env, value);
     if object.is_null() {
@@ -296,6 +306,7 @@ unsafe fn number(env: napi_env, value: napi_value) -> Result<f64, napi_status> {
         Ok(number)
     }
 }
+
 fn uint32(value: f64) -> u32 {
     if value.is_finite() {
         value.trunc().rem_euclid(4294967296.0) as u32
@@ -374,6 +385,7 @@ unsafe fn create_error(
     }
     save(env, result, make_error(typ, text, code_value))
 }
+
 unsafe fn throw_error(
     env: napi_env,
     code: *const c_char,
@@ -414,6 +426,7 @@ macro_rules! errors {
                 create_error(env, code, msg, result, $class)
             }
         );
+
         export!(
             fn $throw(env: napi_env, code: *const c_char, msg: *const c_char) -> napi_status {
                 throw_error(env, code, msg, $class)
@@ -437,6 +450,7 @@ errors!(
     node_api_throw_syntax_error,
     PyExc_SyntaxError
 );
+
 export!(
     fn napi_throw(env: napi_env, error: napi_value) -> napi_status {
         value!(env, error, object);
@@ -444,11 +458,13 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_fatal_exception(env: napi_env, error: napi_value) -> napi_status {
         napi_throw(env, error)
     }
 );
+
 export!(
     fn napi_is_error(env: napi_env, value: napi_value, result: *mut bool) -> napi_status {
         value!(env, value, object);
@@ -457,6 +473,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_is_exception_pending(env: napi_env, result: *mut bool) -> napi_status {
         enter!(env);
@@ -465,6 +482,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_and_clear_last_exception(env: napi_env, result: *mut napi_value) -> napi_status {
         enter!(env);
@@ -481,6 +499,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_strict_equals(
         env: napi_env,
@@ -561,6 +580,7 @@ export!(
         save(env, result, make(c"BigInt", &[integer.get()]))
     }
 );
+
 export!(
     fn napi_get_value_bigint_int64(
         env: napi_env,
@@ -580,6 +600,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_value_bigint_uint64(
         env: napi_env,
@@ -599,6 +620,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_value_bigint_words(
         env: napi_env,
@@ -644,6 +666,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_create_date(env: napi_env, time: f64, result: *mut napi_value) -> napi_status {
         enter!(env);
@@ -654,6 +677,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_is_date(env: napi_env, value: napi_value, result: *mut bool) -> napi_status {
         value!(env, value, object);
@@ -662,6 +686,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_date_value(env: napi_env, value: napi_value, result: *mut f64) -> napi_status {
         value!(env, value, object);
@@ -677,6 +702,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_version(env: napi_env, result: *mut u32) -> napi_status {
         require!(env, !env.is_null() && !result.is_null());
@@ -684,6 +710,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_get_node_version(env: napi_env, result: *mut *const napi_node_version) -> napi_status {
         require!(env, !env.is_null() && !result.is_null());
@@ -697,6 +724,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn node_api_get_module_file_name(env: napi_env, result: *mut *const c_char) -> napi_status {
         require!(env, !env.is_null() && !result.is_null());
@@ -704,6 +732,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 export!(
     fn napi_run_script(env: napi_env, script: napi_value, result: *mut napi_value) -> napi_status {
         value!(env, script, object);
@@ -718,6 +747,7 @@ export!(
         )
     }
 );
+
 export!(
     fn napi_adjust_external_memory(env: napi_env, change: i64, result: *mut i64) -> napi_status {
         require!(env, owner(env) && !result.is_null());
@@ -726,6 +756,7 @@ export!(
         status(env, napi_ok)
     }
 );
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_fatal_error(
     location: *const c_char,

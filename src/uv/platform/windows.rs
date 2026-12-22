@@ -42,6 +42,7 @@ export!(
         }
     }
 );
+
 pub unsafe fn poll_init(fd: usize) -> i32 {
     if fd == usize::MAX {
         return UV_EBADF;
@@ -53,6 +54,7 @@ pub unsafe fn poll_init(fd: usize) -> i32 {
         0
     }
 }
+
 pub unsafe fn poll_fd(fd: usize, events: i32) -> Option<(i32, i32)> {
     let mut requested = 0;
     if events & UV_READABLE as i32 != 0 {
@@ -109,6 +111,7 @@ pub unsafe fn poll_fd(fd: usize, events: i32) -> Option<(i32, i32)> {
     }
     (status != 0 || ready != 0).then_some((status, ready as i32))
 }
+
 export!(
     fn uv_mutex_init(mutex: *mut uv_mutex_t) -> i32 {
         if mutex.is_null() {
@@ -118,21 +121,25 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_mutex_init_recursive(mutex: *mut uv_mutex_t) -> i32 {
         uv_mutex_init(mutex)
     }
 );
+
 export!(
     fn uv_mutex_destroy(mutex: *mut uv_mutex_t) -> () {
         DeleteCriticalSection(mutex.cast());
     }
 );
+
 export!(
     fn uv_mutex_lock(mutex: *mut uv_mutex_t) -> () {
         EnterCriticalSection(mutex.cast());
     }
 );
+
 export!(
     fn uv_mutex_trylock(mutex: *mut uv_mutex_t) -> i32 {
         if TryEnterCriticalSection(mutex.cast()) != 0 {
@@ -142,11 +149,13 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_mutex_unlock(mutex: *mut uv_mutex_t) -> () {
         LeaveCriticalSection(mutex.cast());
     }
 );
+
 export!(
     fn uv_rwlock_init(lock: *mut uv_rwlock_t) -> i32 {
         if lock.is_null() {
@@ -156,14 +165,17 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_rwlock_destroy(_lock: *mut uv_rwlock_t) -> () {}
 );
+
 export!(
     fn uv_rwlock_rdlock(lock: *mut uv_rwlock_t) -> () {
         AcquireSRWLockShared(lock.cast());
     }
 );
+
 export!(
     fn uv_rwlock_tryrdlock(lock: *mut uv_rwlock_t) -> i32 {
         if TryAcquireSRWLockShared(lock.cast()) {
@@ -173,16 +185,19 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_rwlock_rdunlock(lock: *mut uv_rwlock_t) -> () {
         ReleaseSRWLockShared(lock.cast());
     }
 );
+
 export!(
     fn uv_rwlock_wrlock(lock: *mut uv_rwlock_t) -> () {
         AcquireSRWLockExclusive(lock.cast());
     }
 );
+
 export!(
     fn uv_rwlock_trywrlock(lock: *mut uv_rwlock_t) -> i32 {
         if TryAcquireSRWLockExclusive(lock.cast()) {
@@ -192,11 +207,13 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_rwlock_wrunlock(lock: *mut uv_rwlock_t) -> () {
         ReleaseSRWLockExclusive(lock.cast());
     }
 );
+
 export!(
     fn uv_cond_init(cond: *mut uv_cond_t) -> i32 {
         if cond.is_null() {
@@ -206,24 +223,29 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_cond_destroy(_cond: *mut uv_cond_t) -> () {}
 );
+
 export!(
     fn uv_cond_signal(cond: *mut uv_cond_t) -> () {
         WakeConditionVariable(cond.cast());
     }
 );
+
 export!(
     fn uv_cond_broadcast(cond: *mut uv_cond_t) -> () {
         WakeAllConditionVariable(cond.cast());
     }
 );
+
 export!(
     fn uv_cond_wait(cond: *mut uv_cond_t, mutex: *mut uv_mutex_t) -> () {
         SleepConditionVariableCS(cond.cast(), mutex.cast(), INFINITE);
     }
 );
+
 export!(
     fn uv_cond_timedwait(cond: *mut uv_cond_t, mutex: *mut uv_mutex_t, timeout: u64) -> i32 {
         let ms = timeout.div_ceil(1_000_000).min((INFINITE - 1) as u64) as u32;
@@ -236,6 +258,7 @@ export!(
         }
     }
 );
+
 unsafe extern "system" fn once_callback(
     _: *mut windows_sys::Win32::System::Threading::INIT_ONCE,
     raw: *mut c_void,
@@ -245,6 +268,7 @@ unsafe extern "system" fn once_callback(
     callback();
     1
 }
+
 export!(
     fn uv_once(once: *mut uv_once_t, callback: Option<unsafe extern "C" fn()>) -> () {
         if let Some(callback) = callback {
@@ -257,6 +281,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_key_create(key: *mut uv_key_t) -> i32 {
         if key.is_null() {
@@ -270,16 +295,19 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_key_delete(key: *mut uv_key_t) -> () {
         TlsFree((*key).tls_index);
     }
 );
+
 export!(
     fn uv_key_get(key: *mut uv_key_t) -> *mut c_void {
         TlsGetValue((*key).tls_index)
     }
 );
+
 export!(
     fn uv_key_set(key: *mut uv_key_t, value: *mut c_void) -> () {
         TlsSetValue((*key).tls_index, value);
@@ -290,11 +318,13 @@ struct ThreadEntry {
     callback: uv_thread_cb,
     argument: usize,
 }
+
 unsafe extern "system" fn thread_entry(raw: *mut c_void) -> u32 {
     let entry = Box::from_raw(raw.cast::<ThreadEntry>());
     entry.callback.unwrap()(entry.argument as _);
     0
 }
+
 export!(
     fn uv_thread_create_ex(
         thread: *mut uv_thread_t,
@@ -334,6 +364,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_thread_create(
         thread: *mut uv_thread_t,
@@ -343,6 +374,7 @@ export!(
         uv_thread_create_ex(thread, null(), callback, argument)
     }
 );
+
 struct CurrentThread(HANDLE);
 impl Drop for CurrentThread {
     fn drop(&mut self) {
@@ -361,11 +393,13 @@ thread_local! {
         CurrentThread(handle)
     };
 }
+
 export!(
     fn uv_thread_self() -> uv_thread_t {
         CURRENT.with(|thread| thread.0.cast())
     }
 );
+
 export!(
     fn uv_thread_join(thread: *mut uv_thread_t) -> i32 {
         if thread.is_null() {
@@ -379,6 +413,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_thread_detach(thread: *mut uv_thread_t) -> i32 {
         if thread.is_null() {
@@ -391,6 +426,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_thread_equal(left: *const uv_thread_t, right: *const uv_thread_t) -> i32 {
         if left.is_null() || right.is_null() {

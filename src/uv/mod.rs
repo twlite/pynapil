@@ -25,6 +25,7 @@ enum Callback {
     Check(uv_check_cb),
     Poll(uv_poll_cb),
 }
+
 struct Loop {
     owner: ThreadId,
     env: usize,
@@ -37,6 +38,7 @@ struct Loop {
     running: bool,
     closing: bool,
 }
+
 #[derive(Clone, Copy)]
 struct Handle {
     loop_: usize,
@@ -54,6 +56,7 @@ struct Handle {
     fd: usize,
     events: i32,
 }
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WorkState {
     Queued,
@@ -61,12 +64,15 @@ enum WorkState {
     Cancelled,
     Ready,
 }
+
 struct Work {
     execute: uv_work_cb,
     complete: uv_after_work_cb,
     state: WorkState,
     result: i32,
 }
+
+/// Stores emulated loop, handle and request state separately from the public C layouts.
 #[derive(Default)]
 struct Registry {
     loops: HashMap<usize, Loop>,
@@ -79,6 +85,7 @@ static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 fn monotonic_ms() -> u64 {
     START.elapsed().as_millis() as u64
 }
+
 fn owned(loop_: &Loop) -> bool {
     loop_.owner == thread::current().id()
 }
@@ -108,6 +115,7 @@ impl Registry {
             (*raw).stop_flag = 0;
         }
     }
+
     fn alive(&self, address: usize) -> bool {
         self.loops.get(&address).is_some_and(|l| {
             !l.work.is_empty()
@@ -118,6 +126,7 @@ impl Registry {
                 })
         })
     }
+
     fn counts(&self, address: usize) {
         if let Some(l) = self.loops.get(&address) {
             let count = l
@@ -135,6 +144,7 @@ impl Registry {
             }
         }
     }
+
     fn init(&mut self, loop_: usize, address: usize, typ: uv_handle_type) -> i32 {
         let Some(l) = self.loops.get_mut(&loop_) else {
             return UV_EINVAL;
@@ -172,6 +182,7 @@ impl Registry {
         );
         0
     }
+
     fn usable(&self, id: usize, typ: uv_handle_type) -> bool {
         self.handles.get(&id).is_some_and(|h| {
             h.typ == typ
@@ -182,6 +193,7 @@ impl Registry {
                     .is_some_and(|l| owned(l) && !l.closing)
         })
     }
+
     fn timeout(&self, address: usize) -> i32 {
         let Some(l) = self.loops.get(&address) else {
             return 0;
@@ -226,6 +238,7 @@ impl Registry {
     }
 }
 
+/// Creates or retrieves the loop associated with an addon environment.
 unsafe fn ensure_loop(env: napi_env) -> *mut uv_loop_t {
     if !owner(env) {
         return null_mut();
@@ -237,6 +250,7 @@ unsafe fn ensure_loop(env: napi_env) -> *mut uv_loop_t {
     }
     (*state(env)).uv_loop as _
 }
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn napi_get_uv_event_loop(
     env: napi_env,
@@ -248,12 +262,18 @@ pub unsafe extern "C" fn napi_get_uv_event_loop(
     *result = ensure_loop(env);
     status(env, napi_ok)
 }
+
+/// Pumps the environment's native loop from the Python owner thread.
+///
+/// # Safety
+/// The environment must be live and accessed on its owner thread.
 pub unsafe fn poll_uv(env: napi_env) {
     let address = (*state(env)).uv_loop;
     if address != 0 {
         run_loop(address, UV_RUN_NOWAIT, true);
     }
 }
+
 pub unsafe fn close_uv(env: napi_env) {
     let address = (*state(env)).uv_loop;
     if address == 0 {
@@ -291,6 +311,7 @@ pub unsafe fn close_uv(env: napi_env) {
     drop(Box::from_raw(address as *mut uv_loop_t));
     (*state(env)).uv_loop = 0;
 }
+
 fn active_handles(address: usize, typ: uv_handle_type) -> Vec<usize> {
     let registry = REGISTRY.lock().unwrap();
     registry
@@ -310,6 +331,7 @@ fn active_handles(address: usize, typ: uv_handle_type) -> Vec<usize> {
         })
         .unwrap_or_default()
 }
+
 unsafe fn run_phase(address: usize, typ: uv_handle_type) {
     for id in active_handles(address, typ) {
         let handle = REGISTRY.lock().unwrap().handles.get(&id).copied();
@@ -348,6 +370,7 @@ unsafe fn run_phase(address: usize, typ: uv_handle_type) {
         }
     }
 }
+
 unsafe fn run_timers(address: usize) {
     let due = {
         let mut registry = REGISTRY.lock().unwrap();
@@ -398,6 +421,7 @@ unsafe fn run_timers(address: usize) {
         }
     }
 }
+
 unsafe fn run_work(address: usize) {
     let ready = {
         let mut registry = REGISTRY.lock().unwrap();
@@ -433,6 +457,7 @@ unsafe fn run_work(address: usize) {
         }
     }
 }
+
 unsafe fn run_closing(address: usize) {
     let closing = {
         let mut registry = REGISTRY.lock().unwrap();
@@ -467,6 +492,8 @@ unsafe fn run_closing(address: usize) {
         }
     }
 }
+
+/// Runs the requested loop mode, dispatching callbacks outside the registry lock.
 unsafe fn run_loop(address: usize, mode: uv_run_mode, host: bool) -> i32 {
     {
         let mut registry = REGISTRY.lock().unwrap();
@@ -523,6 +550,7 @@ unsafe fn run_loop(address: usize, mode: uv_run_mode, host: bool) -> i32 {
     (*(address as *mut uv_loop_t)).stop_flag = 0;
     registry.alive(address) as i32
 }
+
 export!(
     fn uv_default_loop() -> *mut uv_loop_t {
         let env = current_env();
@@ -533,11 +561,13 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_loop_size() -> usize {
         std::mem::size_of::<uv_loop_t>()
     }
 );
+
 export!(
     fn uv_loop_init(address: *mut uv_loop_t) -> i32 {
         if address.is_null() {
@@ -551,6 +581,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_loop_close(address: *mut uv_loop_t) -> i32 {
         let mut registry = REGISTRY.lock().unwrap();
@@ -567,6 +598,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_loop_new() -> *mut uv_loop_t {
         let address = Box::into_raw(Box::new(std::mem::zeroed::<uv_loop_t>()));
@@ -574,6 +606,7 @@ export!(
         address
     }
 );
+
 export!(
     fn uv_loop_delete(address: *mut uv_loop_t) -> () {
         let owned = REGISTRY
@@ -587,26 +620,31 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_loop_alive(address: *const uv_loop_t) -> i32 {
         REGISTRY.lock().unwrap().alive(address as usize) as i32
     }
 );
+
 export!(
     fn uv_loop_configure(_address: *mut uv_loop_t, _option: uv_loop_option) -> i32 {
         UV_ENOSYS
     }
 );
+
 export!(
     fn uv_loop_fork(_address: *mut uv_loop_t) -> i32 {
         UV_ENOSYS
     }
 );
+
 export!(
     fn uv_run(address: *mut uv_loop_t, mode: uv_run_mode) -> i32 {
         run_loop(address as usize, mode, false)
     }
 );
+
 export!(
     fn uv_stop(address: *mut uv_loop_t) -> () {
         if let Some(l) = REGISTRY.lock().unwrap().loops.get_mut(&(address as usize)) {
@@ -616,6 +654,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_loop_get_data(address: *const uv_loop_t) -> *mut c_void {
         if address.is_null() {
@@ -625,6 +664,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_loop_set_data(address: *mut uv_loop_t, data: *mut c_void) -> () {
         if !address.is_null() {
@@ -632,11 +672,13 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_hrtime() -> u64 {
         START.elapsed().as_nanos() as u64
     }
 );
+
 export!(
     fn uv_now(address: *const uv_loop_t) -> u64 {
         REGISTRY
@@ -647,6 +689,7 @@ export!(
             .map_or(0, |l| l.now)
     }
 );
+
 export!(
     fn uv_update_time(address: *mut uv_loop_t) -> () {
         if let Some(l) = REGISTRY
@@ -660,16 +703,19 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_backend_fd(_address: *const uv_loop_t) -> i32 {
         -1
     }
 );
+
 export!(
     fn uv_backend_timeout(address: *const uv_loop_t) -> i32 {
         REGISTRY.lock().unwrap().timeout(address as usize)
     }
 );
+
 unsafe fn set_reference(address: *mut uv_handle_t, reference: bool) {
     let mut registry = REGISTRY.lock().unwrap();
     if let Some(h) = registry.handles.get(&(address as usize)).copied() {
@@ -683,16 +729,19 @@ unsafe fn set_reference(address: *mut uv_handle_t, reference: bool) {
         }
     }
 }
+
 export!(
     fn uv_ref(address: *mut uv_handle_t) -> () {
         set_reference(address, true)
     }
 );
+
 export!(
     fn uv_unref(address: *mut uv_handle_t) -> () {
         set_reference(address, false)
     }
 );
+
 export!(
     fn uv_has_ref(address: *const uv_handle_t) -> i32 {
         REGISTRY
@@ -703,6 +752,7 @@ export!(
             .is_some_and(|h| h.referenced) as i32
     }
 );
+
 export!(
     fn uv_is_active(address: *const uv_handle_t) -> i32 {
         REGISTRY
@@ -713,6 +763,7 @@ export!(
             .is_some_and(|h| h.active && !h.closing) as i32
     }
 );
+
 export!(
     fn uv_is_closing(address: *const uv_handle_t) -> i32 {
         REGISTRY
@@ -723,6 +774,7 @@ export!(
             .is_some_and(|h| h.closing) as i32
     }
 );
+
 export!(
     fn uv_close(address: *mut uv_handle_t, callback: uv_close_cb) -> () {
         let mut registry = REGISTRY.lock().unwrap();
@@ -742,6 +794,7 @@ export!(
         WAKE.notify_all();
     }
 );
+
 export!(
     fn uv_walk(address: *mut uv_loop_t, callback: uv_walk_cb, arg: *mut c_void) -> () {
         let Some(callback) = callback else {
@@ -810,6 +863,7 @@ type_info!(
     (UV_GETNAMEINFO, uv_getnameinfo_t, "getnameinfo"),
     (UV_RANDOM, uv_random_t, "random")
 );
+
 export!(
     fn uv_handle_get_type(address: *const uv_handle_t) -> uv_handle_type {
         if address.is_null() {
@@ -819,6 +873,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_handle_get_data(address: *const uv_handle_t) -> *mut c_void {
         if address.is_null() {
@@ -828,6 +883,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_handle_set_data(address: *mut uv_handle_t, data: *mut c_void) -> () {
         if !address.is_null() {
@@ -835,6 +891,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_handle_get_loop(address: *const uv_handle_t) -> *mut uv_loop_t {
         if address.is_null() {
@@ -844,6 +901,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_req_get_type(address: *const uv_req_t) -> uv_req_type {
         if address.is_null() {
@@ -853,6 +911,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_req_get_data(address: *const uv_req_t) -> *mut c_void {
         if address.is_null() {
@@ -862,6 +921,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_req_set_data(address: *mut uv_req_t, data: *mut c_void) -> () {
         if !address.is_null() {
@@ -888,6 +948,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_async_send(address: *mut uv_async_t) -> i32 {
         let mut registry = REGISTRY.lock().unwrap();
@@ -903,6 +964,7 @@ export!(
         0
     }
 );
+
 fn stop_handle(address: usize, typ: uv_handle_type) -> i32 {
     let mut registry = REGISTRY.lock().unwrap();
     if !registry.usable(address, typ) {
@@ -914,6 +976,7 @@ fn stop_handle(address: usize, typ: uv_handle_type) -> i32 {
     registry.counts(loop_);
     0
 }
+
 export!(
     fn uv_timer_init(loop_: *mut uv_loop_t, address: *mut uv_timer_t) -> i32 {
         REGISTRY
@@ -922,6 +985,7 @@ export!(
             .init(loop_ as usize, address as usize, UV_TIMER)
     }
 );
+
 export!(
     fn uv_timer_start(
         address: *mut uv_timer_t,
@@ -951,11 +1015,13 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_timer_stop(address: *mut uv_timer_t) -> i32 {
         stop_handle(address as usize, UV_TIMER)
     }
 );
+
 export!(
     fn uv_timer_again(address: *mut uv_timer_t) -> i32 {
         let (callback, repeat) = {
@@ -977,6 +1043,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_timer_set_repeat(address: *mut uv_timer_t, repeat: u64) -> () {
         let mut registry = REGISTRY.lock().unwrap();
@@ -989,6 +1056,7 @@ export!(
         }
     }
 );
+
 export!(
     fn uv_timer_get_repeat(address: *const uv_timer_t) -> u64 {
         REGISTRY
@@ -1000,6 +1068,7 @@ export!(
             .map_or(0, |h| h.repeat)
     }
 );
+
 export!(
     fn uv_timer_get_due_in(address: *const uv_timer_t) -> u64 {
         let registry = REGISTRY.lock().unwrap();
@@ -1022,6 +1091,7 @@ macro_rules! phase {
                     .init(loop_ as usize, address as usize, $kind)
             }
         );
+
         export!(
             fn $start(address: *mut $ty, callback: $cb) -> i32 {
                 let mut registry = REGISTRY.lock().unwrap();
@@ -1037,6 +1107,7 @@ macro_rules! phase {
                 0
             }
         );
+
         export!(
             fn $stop(address: *mut $ty) -> i32 {
                 stop_handle(address as usize, $kind)
@@ -1071,6 +1142,7 @@ phase!(
     UV_CHECK,
     Check
 );
+
 unsafe fn poll_init(loop_: *mut uv_loop_t, address: *mut uv_poll_t, fd: usize) -> i32 {
     let mut registry = REGISTRY.lock().unwrap();
     let Some(l) = registry.loops.get(&(loop_ as usize)) else {
@@ -1097,22 +1169,26 @@ unsafe fn poll_init(loop_: *mut uv_loop_t, address: *mut uv_poll_t, fd: usize) -
     }
     result
 }
+
 export!(
     fn uv_poll_init(loop_: *mut uv_loop_t, address: *mut uv_poll_t, fd: i32) -> i32 {
         if fd < 0 {
             return UV_EBADF;
         }
+
         #[cfg(windows)]
         {
             let _ = (loop_, address, fd);
             UV_ENOTSUP
         }
+
         #[cfg(unix)]
         {
             poll_init(loop_, address, fd as usize)
         }
     }
 );
+
 export!(
     fn uv_poll_init_socket(
         loop_: *mut uv_loop_t,
@@ -1122,6 +1198,7 @@ export!(
         poll_init(loop_, address, fd as usize)
     }
 );
+
 export!(
     fn uv_poll_start(address: *mut uv_poll_t, events: i32, callback: uv_poll_cb) -> i32 {
         let mut registry = REGISTRY.lock().unwrap();
@@ -1141,11 +1218,13 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_poll_stop(address: *mut uv_poll_t) -> i32 {
         stop_handle(address as usize, UV_POLL)
     }
 );
+
 export!(
     fn uv_fileno(address: *const uv_handle_t, result: *mut uv_os_fd_t) -> i32 {
         let registry = REGISTRY.lock().unwrap();
@@ -1163,6 +1242,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_queue_work(
         address: *mut uv_loop_t,
@@ -1220,6 +1300,7 @@ export!(
         0
     }
 );
+
 export!(
     fn uv_cancel(address: *mut uv_req_t) -> i32 {
         let mut registry = REGISTRY.lock().unwrap();

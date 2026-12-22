@@ -10,43 +10,58 @@ use std::sync::{
 };
 use std::thread::{self, ThreadId};
 
+/// Owns a CPython reference and releases it on drop. Drop must run with the GIL held.
 pub struct Ref(*mut PyObject);
 
 impl Ref {
+    /// Takes ownership of a new reference without incrementing its count.
     pub fn new(object: *mut PyObject) -> Self {
         Self(object)
     }
+
+    /// Creates an owned reference from a borrowed pointer.
+    ///
+    /// # Safety
+    /// The GIL must be held and the pointer must be null or a live Python object.
     pub unsafe fn borrow(object: *mut PyObject) -> Self {
         Py_XINCREF(object);
         Self(object)
     }
+
     pub fn get(&self) -> *mut PyObject {
         self.0
     }
+
     pub fn is_null(&self) -> bool {
         self.0.is_null()
     }
+
+    /// Transfers the owned reference to the caller without decrementing its count.
     pub fn release(mut self) -> *mut PyObject {
         std::mem::replace(&mut self.0, null_mut())
     }
 }
+
 impl Default for Ref {
     fn default() -> Self {
         Self(null_mut())
     }
 }
+
 impl Drop for Ref {
     fn drop(&mut self) {
         unsafe { Py_XDECREF(self.0) }
     }
 }
 
+/// Owns the Python references associated with a Node-API handle scope.
 pub struct Scope {
     pub handles: Vec<(usize, Ref)>,
     pub escapable: bool,
     pub escaped: bool,
     pub implicit: bool,
 }
+
 impl Scope {
     pub fn new(implicit: bool, escapable: bool) -> Self {
         Self {
@@ -58,12 +73,15 @@ impl Scope {
     }
 }
 
+/// Tracks the addon environment and its owner thread.
 pub struct Env {
     pub filename: CString,
     pub owner: ThreadId,
     pub closing: AtomicBool,
     pub state: std::cell::UnsafeCell<EnvState>,
 }
+
+/// Mutable environment state, accessed on the owner thread.
 pub struct EnvState {
     pub scopes: Vec<Box<Scope>>,
     pub handles: HashMap<usize, *mut PyObject>,
@@ -80,6 +98,7 @@ pub struct EnvState {
     pub external_memory: i64,
     pub uv_loop: usize,
 }
+
 pub struct CallbackInfo {
     pub env: napi_env,
     pub recv: napi_value,
@@ -97,27 +116,38 @@ thread_local! {
     static ACTIVE_ENV: Cell<napi_env> = const { Cell::new(null_mut()) };
     static LEGACY: Cell<napi_addon_register_func> = const { Cell::new(None) };
 }
+
 pub fn current_env() -> napi_env {
     ACTIVE_ENV.get()
 }
+
 pub unsafe fn owner(env: napi_env) -> bool {
     !env.is_null() && (*env.cast::<Env>()).owner == thread::current().id()
 }
+
 pub unsafe fn closing(env: napi_env) -> bool {
     env.is_null() || (*env.cast::<Env>()).closing.load(Ordering::Acquire)
 }
+
+/// Returns the mutable state pointer without creating a Rust reference.
+///
+/// # Safety
+/// The environment must be live. Access to its state must remain on the owner thread.
 pub unsafe fn state(env: napi_env) -> *mut EnvState {
     (*env.cast::<Env>()).state.get()
 }
+
 pub unsafe fn entered(env: napi_env) -> bool {
     owner(env) && !(*state(env)).scopes.is_empty()
 }
 
+/// Restores the previous active environment and closes implicit scopes on drop.
 pub struct Frame {
     env: napi_env,
     previous: napi_env,
     depth: usize,
 }
+
 impl Frame {
     pub unsafe fn new(env: napi_env) -> Self {
         let previous = ACTIVE_ENV.replace(env);
@@ -130,6 +160,7 @@ impl Frame {
         }
     }
 }
+
 impl Drop for Frame {
     fn drop(&mut self) {
         unsafe {
@@ -140,6 +171,7 @@ impl Drop for Frame {
         }
     }
 }
+
 pub unsafe fn close_scope(env: napi_env) {
     if let Some(scope) = (*state(env)).scopes.pop() {
         for (id, _) in &scope.handles {
@@ -148,6 +180,11 @@ pub unsafe fn close_scope(env: napi_env) {
         drop(scope);
     }
 }
+
+/// Registers an opaque handle in the specified scope and retains the object.
+///
+/// # Safety
+/// The environment and scope must be live, the GIL held, and the object null or valid.
 pub unsafe fn hold_in(env: napi_env, scope: *mut Scope, object: *mut PyObject) -> napi_value {
     if object.is_null() {
         return null_mut();
@@ -157,6 +194,7 @@ pub unsafe fn hold_in(env: napi_env, scope: *mut Scope, object: *mut PyObject) -
     (*scope).handles.push((id, Ref::borrow(object)));
     id as napi_value
 }
+
 pub unsafe fn hold(env: napi_env, object: *mut PyObject) -> napi_value {
     if !entered(env) || object.is_null() {
         return null_mut();
@@ -173,6 +211,11 @@ pub unsafe fn hold(env: napi_env, object: *mut PyObject) -> napi_value {
     let scope = &mut **(*state(env)).scopes.last_mut().unwrap() as *mut Scope;
     hold_in(env, scope, object)
 }
+
+/// Resolves an opaque handle to a borrowed Python reference.
+///
+/// # Safety
+/// A non-null environment must be live. Use the returned reference only while its owning scope or environment remains valid.
 pub unsafe fn get(env: napi_env, value: napi_value) -> *mut PyObject {
     if !entered(env) || value.is_null() {
         return null_mut();
@@ -183,6 +226,7 @@ pub unsafe fn get(env: napi_env, value: napi_value) -> *mut PyObject {
         .copied()
         .unwrap_or(null_mut())
 }
+
 pub unsafe fn status(env: napi_env, code: napi_status) -> napi_status {
     const MESSAGES: [&CStr; 24] = [
         c"",
@@ -227,6 +271,7 @@ pub unsafe fn status(env: napi_env, code: napi_status) -> napi_status {
     }
     code
 }
+
 pub unsafe fn failed(env: napi_env) -> napi_status {
     if !PyErr_Occurred().is_null() {
         let value = PyErr_GetRaisedException();
@@ -243,6 +288,7 @@ pub unsafe fn failed(env: napi_env) -> napi_status {
     }
     status(env, napi_generic_failure)
 }
+
 pub unsafe fn raise_pending(env: napi_env) -> bool {
     let error = std::mem::take(&mut (*state(env)).pending);
     if error.is_null() {
@@ -256,6 +302,7 @@ pub unsafe fn raise_pending(env: napi_env) -> bool {
     PyErr_SetObject(typ, error.get());
     true
 }
+
 pub unsafe fn model(name: &CStr) -> Ref {
     let module = Ref::new(PyImport_ImportModule(c"pynapil._model".as_ptr()));
     if module.is_null() {
@@ -263,6 +310,7 @@ pub unsafe fn model(name: &CStr) -> Ref {
     }
     Ref::new(PyObject_GetAttrString(module.get(), name.as_ptr()))
 }
+
 pub unsafe fn undefined() -> *mut PyObject {
     // The model owns this singleton for the lifetime of the interpreter.
     static UNDEFINED: AtomicUsize = AtomicUsize::new(0);
@@ -273,6 +321,7 @@ pub unsafe fn undefined() -> *mut PyObject {
     }
     value as *mut PyObject
 }
+
 pub unsafe fn instance(object: *mut PyObject, name: &CStr) -> bool {
     if object.is_null() {
         return false;
@@ -280,6 +329,7 @@ pub unsafe fn instance(object: *mut PyObject, name: &CStr) -> bool {
     let class = model(name);
     !class.is_null() && PyObject_IsInstance(object, class.get()) == 1
 }
+
 pub unsafe fn object_like(object: *mut PyObject) -> bool {
     !object.is_null()
         && (instance(object, c"Object")
@@ -287,6 +337,7 @@ pub unsafe fn object_like(object: *mut PyObject) -> bool {
             || PyExceptionInstance_Check(object) != 0
             || PyDict_Check(object) != 0)
 }
+
 pub unsafe fn value_type(object: *mut PyObject) -> napi_valuetype {
     if object == undefined() {
         napi_undefined
@@ -310,6 +361,7 @@ pub unsafe fn value_type(object: *mut PyObject) -> napi_valuetype {
         napi_object
     }
 }
+
 pub unsafe fn save(env: napi_env, result: *mut napi_value, value: Ref) -> napi_status {
     if !entered(env) || result.is_null() {
         return status(env, napi_invalid_arg);
@@ -320,6 +372,7 @@ pub unsafe fn save(env: napi_env, result: *mut napi_value, value: Ref) -> napi_s
     *result = hold(env, value.get());
     status(env, napi_ok)
 }
+
 pub unsafe fn borrowed(
     env: napi_env,
     result: *mut napi_value,
@@ -327,6 +380,7 @@ pub unsafe fn borrowed(
 ) -> napi_status {
     save(env, result, Ref::borrow(value))
 }
+
 pub unsafe fn tuple(args: &[*mut PyObject]) -> Ref {
     let result = Ref::new(PyTuple_New(args.len() as isize));
     if result.is_null() {
@@ -340,6 +394,7 @@ pub unsafe fn tuple(args: &[*mut PyObject]) -> Ref {
     }
     result
 }
+
 pub unsafe fn call(function: *mut PyObject, args: &[*mut PyObject]) -> Ref {
     if function.is_null() {
         return Ref::default();
@@ -350,18 +405,23 @@ pub unsafe fn call(function: *mut PyObject, args: &[*mut PyObject]) -> Ref {
     }
     Ref::new(PyObject_CallObject(function, args.get()))
 }
+
 pub unsafe fn make(name: &CStr, args: &[*mut PyObject]) -> Ref {
     call(model(name).get(), args)
 }
+
 pub unsafe fn attr(object: *mut PyObject, name: &CStr) -> Ref {
     Ref::new(PyObject_GetAttrString(object, name.as_ptr()))
 }
+
 pub unsafe fn method(object: *mut PyObject, name: &CStr, args: &[*mut PyObject]) -> Ref {
     call(attr(object, name).get(), args)
 }
+
 pub unsafe fn text(value: &CStr) -> Ref {
     Ref::new(PyUnicode_FromString(value.as_ptr()))
 }
+
 pub unsafe fn args_tuple(env: napi_env, count: usize, argv: *const napi_value) -> Ref {
     if count > 0 && argv.is_null() {
         PyErr_SetString(PyExc_ValueError, c"Missing argument array".as_ptr());
@@ -378,6 +438,7 @@ pub unsafe fn args_tuple(env: napi_env, count: usize, argv: *const napi_value) -
     }
     tuple(&values)
 }
+
 pub unsafe fn make_error(typ: *mut PyObject, message: *mut PyObject, code: *mut PyObject) -> Ref {
     let error = call(typ, &[message]);
     if error.is_null() || PyObject_SetAttrString(error.get(), c"message".as_ptr(), message) < 0 {
@@ -394,11 +455,13 @@ struct Function {
     callback: napi_callback,
     data: *mut c_void,
 }
+
 unsafe extern "C" fn destroy_function(capsule: *mut PyObject) {
     drop(Box::from_raw(
         PyCapsule_GetPointer(capsule, c"pynapil.function".as_ptr()).cast::<Function>(),
     ));
 }
+
 pub unsafe fn make_function(
     env: napi_env,
     name: *const c_char,
@@ -442,6 +505,7 @@ pub unsafe fn make_function(
         ],
     )
 }
+
 unsafe extern "C" fn invoke(_: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
     if PyTuple_Size(args) != 4 {
         PyErr_SetString(PyExc_TypeError, c"Expected four arguments".as_ptr());
@@ -511,11 +575,13 @@ struct Finalizer {
     hint: usize,
     active: bool,
 }
+
 unsafe extern "C" fn destroy_finalizer(capsule: *mut PyObject) {
     drop(Box::from_raw(
         PyCapsule_GetPointer(capsule, c"pynapil.finalizer".as_ptr()).cast::<Finalizer>(),
     ));
 }
+
 unsafe extern "C" fn finalizer_call(_: *mut PyObject, capsule: *mut PyObject) -> *mut PyObject {
     let finalizer =
         PyCapsule_GetPointer(capsule, c"pynapil.finalizer".as_ptr()).cast::<Finalizer>();
@@ -533,6 +599,7 @@ unsafe extern "C" fn finalizer_call(_: *mut PyObject, capsule: *mut PyObject) ->
     }
     Py_NewRef(Py_None())
 }
+
 pub unsafe fn attach_finalizer(
     env: napi_env,
     object: *mut PyObject,
@@ -581,6 +648,7 @@ pub unsafe fn attach_finalizer(
     }
     status(env, napi_ok)
 }
+
 pub unsafe fn run_finalizer(
     env: napi_env,
     callback: napi_finalize,
@@ -603,12 +671,15 @@ pub unsafe fn run_finalizer(
         PyErr_WriteUnraisable(Py_None());
     }
 }
+
+/// Queues work for execution on the environment's owner thread.
 pub fn enqueue(env: napi_env, run: impl FnOnce() + Send + 'static) {
     TASKS
         .lock()
         .unwrap()
         .push_back((env as usize, Box::new(run)));
 }
+
 pub unsafe fn drain(env: napi_env, limit: usize) -> usize {
     let mut completed = 0;
     while completed < limit {
@@ -632,6 +703,11 @@ pub unsafe fn drain(env: napi_env, limit: usize) -> usize {
     }
     completed
 }
+
+/// Temporarily releases the GIL while running a native operation.
+///
+/// # Safety
+/// The caller must hold the GIL. The operation must not access Python objects without reacquiring it.
 pub unsafe fn without_gil<R>(call: impl FnOnce() -> R) -> R {
     let thread = if PyGILState_Check() != 0 {
         PyEval_SaveThread()
@@ -742,6 +818,7 @@ unsafe extern "C" fn load(_: *mut PyObject, filename: *mut PyObject) -> *mut PyO
     }
     Py_NewRef(value)
 }
+
 unsafe extern "C" fn poll(_: *mut PyObject, arg: *mut PyObject) -> *mut PyObject {
     let limit = PyLong_AsSize_t(arg);
     if !PyErr_Occurred().is_null() {
@@ -764,6 +841,7 @@ unsafe extern "C" fn poll(_: *mut PyObject, arg: *mut PyObject) -> *mut PyObject
     }
     PyLong_FromSize_t(completed)
 }
+
 unsafe extern "C" fn shutdown(_: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
     SHUTTING_DOWN.store(true, Ordering::Release);
     let loaded = ENVIRONMENTS.lock().unwrap().clone();
@@ -831,6 +909,7 @@ static mut MODULE: PyModuleDef = PyModuleDef {
     m_clear: None,
     m_free: None,
 };
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn PyInit__native() -> *mut PyObject {
     if PyInterpreterState_Get() != PyInterpreterState_Main() {

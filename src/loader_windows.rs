@@ -52,6 +52,7 @@ impl Image {
                 bytes.get(pos..pos.checked_add(2)?)?.try_into().ok()?,
             ))
         }
+
         fn dword(bytes: &[u8], pos: usize) -> Option<u32> {
             Some(u32::from_le_bytes(
                 bytes.get(pos..pos.checked_add(4)?)?.try_into().ok()?,
@@ -97,15 +98,18 @@ impl Image {
         }
         Ok(unsafe { self.base.add(rva) })
     }
+
     unsafe fn u32(&self, rva: usize) -> Result<u32, String> {
         Ok(self.region(rva, 4)?.cast::<u32>().read_unaligned())
     }
+
     unsafe fn address(&self, rva: usize) -> Result<usize, String> {
         Ok(self
             .region(rva, self.pointer_size)?
             .cast::<usize>()
             .read_unaligned())
     }
+
     unsafe fn name(&self, rva: usize) -> Result<&CStr, String> {
         let start = self.region(rva, 1)?;
         let bytes = std::slice::from_raw_parts(start, self.size - rva);
@@ -115,6 +119,7 @@ impl Image {
             .ok_or("Unterminated PE import name")?;
         CStr::from_bytes_with_nul(&bytes[..=length]).map_err(|e| e.to_string())
     }
+
     unsafe fn directory(&self, index: usize) -> Result<Option<(usize, usize)>, String> {
         if index >= self.directory_count {
             return Ok(None);
@@ -127,6 +132,7 @@ impl Image {
         self.region(rva, size)?;
         Ok(Some((rva, size)))
     }
+
     unsafe fn replace(&self, rva: usize, value: usize) -> Result<(), String> {
         let ptr = self.region(rva, self.pointer_size)?.cast::<usize>();
         let mut previous = 0;
@@ -152,6 +158,7 @@ impl Image {
         }
         Ok(())
     }
+
     unsafe fn patch_imports(&self) -> Result<(), String> {
         let Some((rva, size)) = self.directory(1)? else {
             return Ok(());
@@ -188,6 +195,7 @@ impl Image {
         }
         Ok(())
     }
+
     unsafe fn patch_delay_imports(&self) -> Result<(), String> {
         let Some((rva, size)) = self.directory(13)? else {
             return Ok(());
@@ -239,6 +247,10 @@ impl Image {
     }
 }
 
+/// Loads a Windows addon using the host's Node-API symbol resolution.
+///
+/// # Safety
+/// The caller must trust the native library and uphold its initialization and lifetime contracts.
 pub unsafe fn open(filename: &CStr) -> Result<Library, String> {
     let path = Path::new(filename.to_str().map_err(|err| err.to_string())?);
     let file = std::fs::read(path).map_err(|err| err.to_string())?;
