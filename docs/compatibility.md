@@ -48,7 +48,9 @@ releasing. Free-threaded CPython and subinterpreters are unsupported.
 
 The Windows loader supports dynamic symbol lookups from the process executable
 (such as napi-rs) and RVA-based delay imports from `node.exe`, `node.dll`, and
-`libnode.dll`. Ordinary static imports from those modules, ordinal imports,
+`libnode.dll`. When an addon loads another Node-API library and looks up its
+registration export, the nested image receives the same import redirection and
+remains mapped for the process lifetime. Ordinary static imports from those modules, ordinal imports,
 and calls made by an addon during DLL initialization before import redirection
 are unsupported.
 
