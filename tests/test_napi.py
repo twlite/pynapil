@@ -111,7 +111,13 @@ class NativeTests(unittest.TestCase):
             compile_addon("nested_addon.c", outer)
             compile_addon("addon.c", inner)
 
-            executable = ctypes.WinDLL(None)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+            kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+            handle = kernel32.GetModuleHandleW(None)
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+            executable = ctypes.WinDLL(sys.executable, handle=handle)
             with self.assertRaises(AttributeError):
                 _ = executable.napi_create_function
             nested = dlopen(outer).loadNested(str(inner))
