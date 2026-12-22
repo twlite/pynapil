@@ -1,10 +1,12 @@
-
 import json
+import logging
 import os
 import platform
 import time
 
 from pynapil import dlopen, find_binding, poll
+
+logger = logging.getLogger(__name__)
 
 binding = find_binding("@webviewjs/webview")
 print(f"Loading {binding}")
@@ -12,14 +14,16 @@ print(f"Loading {binding}")
 mod = dlopen(binding)
 app = mod.Application()
 
-window = app.createBrowserWindow({
-    "title": "Pynapil Desktop",
-    "width": 1000,
-    "height": 760,
-    "visible": True,
-    "resizable": True,
-    "logical": True,
-})
+window = app.createBrowserWindow(
+    {
+        "title": "Pynapil Desktop",
+        "width": 1000,
+        "height": 760,
+        "visible": True,
+        "resizable": True,
+        "logical": True,
+    }
+)
 
 webview = window.createWebview()
 
@@ -31,9 +35,7 @@ message_count = 0
 def send_to_page(data):
     """Send a JSON message from Python to the webview."""
     payload = json.dumps(data)
-    webview.evaluateScript(
-        f"window.receiveFromPython({payload})"
-    )
+    webview.evaluateScript(f"window.receiveFromPython({payload})")
 
 
 def on_ipc_message(message):
@@ -83,11 +85,13 @@ def on_ipc_message(message):
         send_to_page(reply)
 
     except Exception as exc:
-        print(f"IPC error: {exc}")
-        send_to_page({
-            "type": "error",
-            "message": str(exc),
-        })
+        logger.exception("IPC error")
+        send_to_page(
+            {
+                "type": "error",
+                "message": str(exc),
+            }
+        )
 
 
 # Register the native callback before loading the page.
@@ -322,9 +326,7 @@ def update():
         "uptime": f"{time.monotonic() - started:.1f}s",
     }
 
-    webview.evaluateScript(
-        f"window.updateStats({json.dumps(stats)})"
-    )
+    webview.evaluateScript(f"window.updateStats({json.dumps(stats)})")
 
 
 event_loop_class = mod["_NodeEventLoop"]
