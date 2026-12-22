@@ -7,7 +7,7 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 mod platform;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 mod backend;
 macro_rules! export {
     (fn $name:ident($($arg:ident : $ty:ty),* $(,)?) -> $ret:ty $body:block) => {
@@ -29,7 +29,7 @@ enum Callback {
 }
 
 struct Loop {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
     backend: Option<backend::Backend>,
     owner: ThreadId,
     env: usize,
@@ -99,7 +99,7 @@ impl Registry {
         self.loops.insert(
             address,
             Loop {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
                 backend: backend::Backend::new().ok(),
                 owner: thread::current().id(),
                 env,
@@ -123,7 +123,7 @@ impl Registry {
     }
 
     fn wake(&self, address: usize) {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
         if let Some(backend) = self.loops.get(&address).and_then(|l| l.backend.as_ref()) {
             backend.wake();
         }
@@ -537,6 +537,13 @@ unsafe fn run_loop(address: usize, mode: uv_run_mode, host: bool) -> i32 {
             without_gil(|| {
                 let registry = REGISTRY.lock().unwrap();
                 let timeout = registry.timeout(address);
+                #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+                if let Some(fd) = registry.loops[&address].backend.as_ref().map(|b| b.fd()) {
+                    drop(registry);
+                    let mut descriptor = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                    libc::poll(&mut descriptor, 1, timeout);
+                    return;
+                }
                 if timeout < 0 {
                     drop(WAKE.wait(registry).unwrap());
                 } else if timeout > 0 {
@@ -547,7 +554,7 @@ unsafe fn run_loop(address: usize, mode: uv_run_mode, host: bool) -> i32 {
                 }
             });
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
         if let Some(backend) = REGISTRY.lock().unwrap().loops[&address].backend.as_ref() {
             backend.drain();
         }
@@ -666,10 +673,11 @@ export!(
 
 export!(
     fn uv_stop(address: *mut uv_loop_t) -> () {
-        if let Some(l) = REGISTRY.lock().unwrap().loops.get_mut(&(address as usize)) {
+        let mut registry = REGISTRY.lock().unwrap();
+        if let Some(l) = registry.loops.get_mut(&(address as usize)) {
             l.stopped = true;
             (*address).stop_flag = 1;
-            WAKE.notify_all();
+            registry.wake(address as usize);
         }
     }
 );
@@ -725,12 +733,12 @@ export!(
 
 export!(
     fn uv_backend_fd(address: *const uv_loop_t) -> i32 {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
         {
             return REGISTRY.lock().unwrap().loops.get(&(address as usize))
                 .and_then(|l| l.backend.as_ref()).map_or(-1, |backend| backend.fd());
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
         { let _ = address; -1 }
     }
 );
@@ -810,7 +818,7 @@ export!(
         if handle.closing || !registry.loops.get(&handle.loop_).is_some_and(owned) {
             return;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
         if handle.typ == UV_POLL && handle.active {
             if let Some(backend) = registry.loops[&handle.loop_].backend.as_ref() {
                 let _ = backend.update(handle.fd, handle.events, 0);
@@ -822,7 +830,7 @@ export!(
         h.pending = false;
         h.close = callback;
         registry.counts(handle.loop_);
-        WAKE.notify_all();
+        registry.wake(handle.loop_);
     }
 );
 
@@ -1002,7 +1010,7 @@ fn stop_handle(address: usize, typ: uv_handle_type) -> i32 {
     if !registry.usable(address, typ) {
         return UV_EINVAL;
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
     if typ == UV_POLL {
         let h = registry.handles[&address];
         if h.active {
@@ -1054,7 +1062,7 @@ export!(
         h.order = sequence;
         h.active = true;
         registry.counts(loop_);
-        WAKE.notify_all();
+        registry.wake(loop_);
         0
     }
 );
@@ -1252,7 +1260,7 @@ export!(
         {
             return UV_EINVAL;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
         {
             let h = registry.handles[&id];
             if let Some(backend) = registry.loops[&h.loop_].backend.as_ref() {

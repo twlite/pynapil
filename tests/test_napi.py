@@ -225,7 +225,7 @@ class LibuvTests(unittest.TestCase):
     def test_fd_readiness(self):
         self.assertEqual(self.addon.pipePoll().result(5), 42)
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS kqueue backend")
+    @unittest.skipUnless(sys.platform.startswith(("darwin", "linux", "freebsd", "openbsd", "netbsd", "dragonfly")), "pollable Unix backend")
     def test_backend_fd(self):
         self.assertTrue(self.addon.backendFd())
 

@@ -5,7 +5,7 @@
 #include <unistd.h>
 #endif
 #include <uv.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
 #include <poll.h>
 #endif
 
@@ -392,7 +392,7 @@ static void standalone_timer(uv_timer_t* timer) {
     uv_close((uv_handle_t*)timer, NULL);
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
 static napi_value backend_fd(napi_env env, napi_callback_info info) {
     (void)info;
     uv_loop_t loop;
@@ -442,7 +442,7 @@ NAPI_MODULE_INIT() {
         {"releaseWorkers", NULL, release_workers, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"phases", NULL, phases, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"pipePoll", NULL, pipe_poll, NULL, NULL, NULL, napi_default_jsproperty, NULL},
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
         {"backendFd", NULL, backend_fd, NULL, NULL, NULL, napi_default_jsproperty, NULL},
 #endif
         {"standalone", NULL, standalone, NULL, NULL, NULL, napi_default_jsproperty, NULL},
