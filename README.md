@@ -105,3 +105,17 @@ only addons you trust. Pynapil does not provide a sandbox.
 ## License
 
 MIT. The vendored Node-API and libuv headers remain under their original licenses.
+
+## Finding installed bindings
+
+```python
+from pynapil import dlopen, find_binding
+
+addon = dlopen(find_binding("@napi-rs/canvas"))
+```
+
+Pass `cwd` to resolve relative to a project directory and `binding_name` to
+select a named binary. The resolver searches installed npm, pnpm and Yarn
+node_modules packages without executing JavaScript or downloading anything.
+Yarn Plug'n'Play is not supported. Missing or ambiguous bindings raise an
+exception. The native exports may differ from the package's JavaScript API.

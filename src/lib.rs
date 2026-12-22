@@ -14,5 +14,6 @@ mod loader;
 #[cfg(windows)]
 mod loader_windows;
 mod napi;
+mod resolver;
 mod runtime;
 mod uv;

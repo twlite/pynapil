@@ -20,6 +20,7 @@ __all__ = [
     "Promise",
     "Symbol",
     "dlopen",
+    "find_binding",
     "poll",
     "undefined",
 ]
@@ -38,6 +39,27 @@ def dlopen(path: str | os.PathLike):
     if filename not in _modules:
         _modules[filename] = _native.load(str(filename))
     return _modules[filename]
+
+
+def find_binding(
+    module: str,
+    cwd: str | os.PathLike[str] | None = None,
+    binding_name: str | None = None,
+) -> Path:
+    """Locate an installed Node-API binary without executing JavaScript.
+
+    Resolve relative to cwd, defaulting to the current working directory.
+    Raise FileNotFoundError if no compatible binary exists, or ImportError
+    if multiple equally suitable binaries exist.
+    """
+    if not isinstance(module, str):
+        raise TypeError("module must be a string")
+    if binding_name is not None and not isinstance(binding_name, str):
+        raise TypeError("binding_name must be a string or None")
+    root = Path.cwd() if cwd is None else Path(cwd).resolve(strict=True)
+    if not root.is_dir():
+        raise NotADirectoryError(root)
+    return Path(_native.find_binding(module, str(root), binding_name))
 
 
 def poll(limit: int = 256) -> int:
