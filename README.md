@@ -1,4 +1,4 @@
-# Pynapil
+# 🍍 Pynapil
 
 **Load native Node-API addons directly in Python.**
 
@@ -126,15 +126,15 @@ for callbacks, promises, memory ownership, abort signals, and scheduling.
 The repository includes examples using existing precompiled Node-API addons.
 No addon-specific Python extension needs to be compiled.
 
-| Example | Native package | What it does |
-| --- | --- | --- |
-| [Canvas](https://github.com/twlite/pynapil/blob/main/examples/canvas.py) | `@napi-rs/canvas` | Draw and export an image |
-| [Webview](https://github.com/twlite/pynapil/blob/main/examples/webview.py) | `@webviewjs/webview` | Open a native desktop window with bidirectional JavaScript/Python IPC |
-| [TypeScript](https://github.com/twlite/pynapil/blob/main/examples/swc.py) | `@swc/core` | Transpile TypeScript asynchronously |
-| [Hashing](https://github.com/twlite/pynapil/blob/main/examples/hash.py) | `@node-rs/xxhash` | Hash a file |
-| [Password hashing](https://github.com/twlite/pynapil/blob/main/examples/bcrypt.py) | `@node-rs/bcrypt` | Hash and verify passwords asynchronously |
-| [Image metadata](https://github.com/twlite/pynapil/blob/main/examples/image_metadata.py) | `sharp` | Read image metadata through a native callback |
-| [Vectorization](https://github.com/twlite/pynapil/blob/main/examples/vectorizer.py) | `@neplex/vectorizer` | Trace an image to SVG with optional cancellation |
+| Example                                                                                  | Native package       | What it does                                                          |
+| ---------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------- |
+| [Canvas](https://github.com/twlite/pynapil/blob/main/examples/canvas.py)                 | `@napi-rs/canvas`    | Draw and export an image                                              |
+| [Webview](https://github.com/twlite/pynapil/blob/main/examples/webview.py)               | `@webviewjs/webview` | Open a native desktop window with bidirectional JavaScript/Python IPC |
+| [TypeScript](https://github.com/twlite/pynapil/blob/main/examples/swc.py)                | `@swc/core`          | Transpile TypeScript asynchronously                                   |
+| [Hashing](https://github.com/twlite/pynapil/blob/main/examples/hash.py)                  | `@node-rs/xxhash`    | Hash a file                                                           |
+| [Password hashing](https://github.com/twlite/pynapil/blob/main/examples/bcrypt.py)       | `@node-rs/bcrypt`    | Hash and verify passwords asynchronously                              |
+| [Image metadata](https://github.com/twlite/pynapil/blob/main/examples/image_metadata.py) | `sharp`              | Read image metadata through a native callback                         |
+| [Vectorization](https://github.com/twlite/pynapil/blob/main/examples/vectorizer.py)      | `@neplex/vectorizer` | Trace an image to SVG with optional cancellation                      |
 
 ![Image rendered by the Pynapil canvas example](https://raw.githubusercontent.com/twlite/pynapil/main/examples/canvas.png)
 
@@ -223,11 +223,11 @@ for tested versions, platform differences, and known limitations.
 The release workflow targets version-specific CPython 3.12, 3.13, 3.14, and
 3.15 wheels for the following platforms:
 
-| OS | Architectures |
-| --- | --- |
+| OS                  | Architectures   |
+| ------------------- | --------------- |
 | Linux (glibc 2.28+) | x86_64, aarch64 |
-| macOS (11+) | x86_64, arm64 |
-| Windows | x86_64 |
+| macOS (11+)         | x86_64, arm64   |
+| Windows             | x86_64          |
 
 These are intended release targets, not a guarantee that every wheel has been
 published or verified. Check the
