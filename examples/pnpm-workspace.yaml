@@ -1,0 +1,5 @@
+allowBuilds:
+  '@parcel/watcher': false
+  '@serialport/bindings-cpp': false
+  '@swc/core': false
+  esbuild: set this to true or false

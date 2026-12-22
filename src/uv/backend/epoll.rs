@@ -20,7 +20,11 @@ impl Backend {
         }
         let signal = unsafe { OwnedFd::from_raw_fd(signal) };
         let backend = Self { queue, signal };
-        backend.control(libc::EPOLL_CTL_ADD, backend.signal.as_raw_fd(), libc::EPOLLIN as u32)?;
+        backend.control(
+            libc::EPOLL_CTL_ADD,
+            backend.signal.as_raw_fd(),
+            libc::EPOLLIN as u32,
+        )?;
         Ok(backend)
     }
 
@@ -29,7 +33,10 @@ impl Backend {
     }
 
     fn control(&self, op: i32, fd: i32, events: u32) -> io::Result<()> {
-        let mut event = libc::epoll_event { events, u64: fd as u64 };
+        let mut event = libc::epoll_event {
+            events,
+            u64: fd as u64,
+        };
         if unsafe { libc::epoll_ctl(self.fd(), op, fd, &mut event) } < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -69,7 +76,8 @@ impl Backend {
     pub(crate) fn wake(&self) {
         let value = 1u64;
         loop {
-            let result = unsafe { libc::write(self.signal.as_raw_fd(), (&value as *const u64).cast(), 8) };
+            let result =
+                unsafe { libc::write(self.signal.as_raw_fd(), (&value as *const u64).cast(), 8) };
             if result >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
                 break;
             }
@@ -79,7 +87,8 @@ impl Backend {
     pub(crate) fn drain(&self) {
         let mut value = 0u64;
         loop {
-            let result = unsafe { libc::read(self.signal.as_raw_fd(), (&mut value as *mut u64).cast(), 8) };
+            let result =
+                unsafe { libc::read(self.signal.as_raw_fd(), (&mut value as *mut u64).cast(), 8) };
             if result < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;
             }

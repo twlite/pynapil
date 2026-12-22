@@ -9,4 +9,3 @@ pub(crate) use kqueue::Backend;
 mod epoll;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub(crate) use epoll::Backend;
-

@@ -3,23 +3,18 @@ import asyncio
 import json
 from pathlib import Path
 
-from pynapil import dlopen
+from pynapil import dlopen, find_binding
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="Transpile TypeScript using SWC's native addon")
-    parser.add_argument("addon", type=Path)
-    parser.add_argument("source", type=Path)
-    args = parser.parse_args()
-
-    swc = dlopen(args.addon)
+    swc = dlopen(find_binding("@swc/core"))
     options = json.dumps(
         {
-            "filename": str(args.source),
+            "filename": "example.ts",
             "jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"},
         }
     ).encode()
-    result = await swc.transform(args.source.read_text(), False, options)
+    result = await swc.transform("let x: number = 5;\nconsole.log(x);", False, options)
     print(result.code)
 
 

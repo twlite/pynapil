@@ -3,15 +3,11 @@ import asyncio
 from getpass import getpass
 from pathlib import Path
 
-from pynapil import dlopen
+from pynapil import dlopen, find_binding
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="Hash and verify a password with the bcrypt addon")
-    parser.add_argument("addon", type=Path)
-    args = parser.parse_args()
-
-    bcrypt = dlopen(args.addon)
+    bcrypt = dlopen(find_binding("@node-rs/bcrypt"))
     password = getpass("Password: ")
     hashed = await bcrypt.hash(password, 12, None, None, True)
     print(hashed)

@@ -2,20 +2,19 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from pynapil import AbortController, dlopen
+from pynapil import AbortController, dlopen, find_binding
 
 
 async def main():
     parser = argparse.ArgumentParser(
         description="Vectorize an image using the native Vectorizer addon"
     )
-    parser.add_argument("addon", type=Path)
     parser.add_argument("image", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--abort-after", type=float, metavar="SECONDS")
     args = parser.parse_args()
 
-    vectorizer = dlopen(args.addon)
+    vectorizer = dlopen(find_binding("@neplex/vectorizer"))
     controller = AbortController()
     controller.signal.throwIfAborted()
     promise = vectorizer.vectorize(
@@ -37,7 +36,7 @@ async def main():
         if timer is not None:
             timer.cancel()
 
-    args.output.write_text(vectorizer.optimizeSync(svg), encoding="utf-8")
+    args.output.write_text(await vectorizer.optimize(svg), encoding="utf-8")
 
 
 if __name__ == "__main__":

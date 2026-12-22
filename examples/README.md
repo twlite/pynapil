@@ -4,17 +4,16 @@ Install Pynapil and download the pinned Linux x86-64 GNU native binaries:
 
 ```sh
 python -m pip install .
-bash scripts/download-test-addons.sh /tmp/pynapil-addons
+pnpm install
 ```
 
 The examples call the native exports directly. They do not load the JavaScript
 wrapper shipped with each npm package.
 
 ```sh
-ADDONS=/tmp/pynapil-addons
-python examples/canvas.py "$ADDONS/canvas/package/skia.linux-x64-gnu.node"
-python examples/hash.py "$ADDONS/xxhash/package/xxhash.linux-x64-gnu.node" README.md
-python examples/bcrypt.py "$ADDONS/bcrypt/package/bcrypt.linux-x64-gnu.node"
+python examples/canvas.py
+python examples/hash.py README.md
+python examples/bcrypt.py
 ```
 
 Transpile a TypeScript file:

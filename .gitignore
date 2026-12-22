@@ -15,3 +15,6 @@ dist/
 *.lib
 *.exp
 *.obj
+
+node_modules/
+.DS_Store

@@ -2,14 +2,13 @@ import argparse
 import time
 from pathlib import Path
 
-from pynapil import dlopen, poll
+from pynapil import dlopen, poll, find_binding
 
 parser = argparse.ArgumentParser(description="Watch a directory with Parcel's native addon")
-parser.add_argument("addon", type=Path)
 parser.add_argument("directory", type=Path)
 args = parser.parse_args()
 
-watcher = dlopen(args.addon)
+watcher = dlopen(find_binding("@parcel/watcher"))
 directory = str(args.directory.resolve(strict=True))
 options = {}
 
