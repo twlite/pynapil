@@ -41,7 +41,9 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@img/sharp-linux-x64` | 0.35.6 | Async PNG metadata extraction using its libvips dependency |
 | `@neplex/vectorizer-linux-x64-gnu` | 0.1.0 | Sync and async image tracing, optimization, streamed SVG callbacks, queued cancellation |
 
-The CI matrix tests Linux, macOS, and Windows on CPython 3.12 through 3.15.
+Regular CI tests Ubuntu on CPython 3.12 and 3.15, and macOS and Windows on
+CPython 3.14. Release validation tests every distributed wheel on CPython 3.12
+through 3.15 across all release platforms.
 Local pre-release validation also covers macOS arm64. A configured CI target is
 not proof that its current run has passed; inspect the workflow results before
 releasing. Free-threaded CPython and subinterpreters are unsupported.

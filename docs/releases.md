@@ -22,6 +22,12 @@ See [PyPI's trusted publishing instructions](https://docs.pypi.org/trusted-publi
 
 ## Targets and verification
 
+Regular CI uses four jobs: Ubuntu with Python 3.12 and 3.15, macOS with Python
+3.14, and Windows with Python 3.14. It skips documentation-only changes and
+cancels obsolete runs after new pushes. Release runs keep the full matrix below,
+including for documentation-only commits, and do not cancel an in-progress
+release when another run starts.
+
 The workflow builds separate CPython 3.12, 3.13, 3.14, and 3.15 wheels for:
 
 - Linux x86_64 and aarch64 using native runners and manylinux_2_28 containers.

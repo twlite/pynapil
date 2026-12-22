@@ -25,6 +25,28 @@ The tests compile C fixtures against the vendored headers into a temporary
 directory. They exercise the real ABI, not Python mocks. Tests do not require
 Node.js.
 
+## Continuous integration
+
+Regular CI uses four explicit jobs:
+
+- Ubuntu with CPython 3.12 and 3.15.
+- macOS with CPython 3.14.
+- Windows with CPython 3.14.
+
+Every job checks Rust and Python formatting, runs Python linting, builds and
+installs the package, and runs the full fixture suite. Native package tests run on Ubuntu with Python 3.12
+and on both macOS and Windows with Python 3.14. Ubuntu with Python 3.12 also
+checks wheel and source distribution metadata and rebuilds a wheel from the sdist.
+
+New pushes cancel older regular CI runs for the same branch or pull request.
+Changes limited to `docs/` and Markdown files skip regular CI. Accompanying
+code, test, packaging, or workflow changes still trigger it. Required status
+checks must account for documentation-only workflows being skipped.
+
+Release validation covers every distributed wheel on its matching platform and
+Python version. The smaller regular CI matrix does not change release checks.
+See [release instructions](releases.md) for the full matrix.
+
 ## Native package tests
 
 Fetch pinned native binaries and run all package integration tests available on

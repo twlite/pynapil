@@ -3,10 +3,20 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -14,8 +24,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-        python: ['3.12', '3.13', '3.14', '3.15']
+        include:
+          - os: ubuntu-24.04
+            python: '3.12'
+            packages: true
+          - os: ubuntu-24.04
+            python: '3.15'
+            packages: false
+          - os: macos-15
+            python: '3.14'
+            packages: true
+          - os: windows-2025
+            python: '3.14'
+            packages: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -52,7 +73,7 @@ jobs:
       - name: Test
         run: python -X faulthandler -m unittest discover -s tests -v
       - name: Native addon compatibility
-        if: matrix.python == '3.12'
+        if: matrix.packages
         run: python scripts/test_addons.py "${{ runner.temp }}/addons" --test
       - name: Validate distributions on pull requests
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
