@@ -183,24 +183,30 @@ def update():
         f"window.updateStats?.({json.dumps(stats)})"
     )
 
+event_loop_class = mod["_NodeEventLoop"]
+
+print("Native integration:", event_loop_class.isSupported())
+
+running = True
+
+
+def on_prepare(timeout):
+    global running
+
+    running = app.pumpEvents(timeout)
+
+
+integration = event_loop_class(on_prepare, True)
 
 try:
-    while app.pumpEvents():
+    while running:
         poll()
 
         if window.isDisposed():
             break
 
-        now = time.monotonic()
-
-        if now - last_update >= 0.25:
-            update()
-            last_update = now
-
-        time.sleep(0.016)
-
-except KeyboardInterrupt:
-    pass
+        update()
 
 finally:
+    integration.close()
     app.exit()
