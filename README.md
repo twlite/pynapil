@@ -94,6 +94,13 @@ pixels = ctx.getImageData(0, 0, 1, 1)
 assert list(memoryview(pixels.data)) == [255, 204, 51, 255]
 ```
 
+The full [canvas example](https://github.com/twlite/pynapil/blob/main/examples/canvas.py)
+draws the scene below using Python calls to `@napi-rs/canvas` through Pynapil.
+It uses gradients, paths, and text, then encodes the result as `canvas.png`.
+See [running the examples](#examples) to generate it yourself.
+
+![Canvas example output: a purple ringed planet above mountains and a star field](https://raw.githubusercontent.com/twlite/pynapil/main/examples/canvas.png)
+
 ## Async functions and callbacks
 
 Native promises can be awaited using asyncio, or resolved synchronously using
@@ -135,8 +142,6 @@ No addon-specific Python extension needs to be compiled.
 | [Password hashing](https://github.com/twlite/pynapil/blob/main/examples/bcrypt.py)       | `@node-rs/bcrypt`    | Hash and verify passwords asynchronously                              |
 | [Image metadata](https://github.com/twlite/pynapil/blob/main/examples/image_metadata.py) | `sharp`              | Read image metadata through a native callback                         |
 | [Vectorization](https://github.com/twlite/pynapil/blob/main/examples/vectorizer.py)      | `@neplex/vectorizer` | Trace an image to SVG with optional cancellation                      |
-
-![Image rendered by the Pynapil canvas example](https://raw.githubusercontent.com/twlite/pynapil/main/examples/canvas.png)
 
 To run the examples, install Pynapil, then run the following from a checkout
 of the repository:
