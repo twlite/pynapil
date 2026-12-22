@@ -3,6 +3,7 @@
 import argparse
 import email
 import os
+import re
 import tarfile
 import tomllib
 import zipfile
@@ -63,7 +64,9 @@ def main():
             if platform.startswith("linux_"):
                 assert not args.complete, "Release wheels must use manylinux tags"
             elif platform.startswith("manylinux_"):
-                assert platform in {"manylinux_2_28_x86_64", "manylinux_2_28_aarch64"}, tag
+                assert re.fullmatch(r"manylinux_[0-9]+_[0-9]+_(x86_64|aarch64)", platform), tag
+                if args.complete:
+                    assert platform in {"manylinux_2_28_x86_64", "manylinux_2_28_aarch64"}, tag
                 platform = "linux_" + ("aarch64" if platform.endswith("aarch64") else "x86_64")
             elif platform.startswith("macosx_"):
                 platform = "macosx_" + ("arm64" if platform.endswith("arm64") else "x86_64")

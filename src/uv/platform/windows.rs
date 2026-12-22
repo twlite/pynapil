@@ -103,7 +103,7 @@ pub unsafe fn poll_fd(fd: usize, events: i32) -> Option<(i32, i32)> {
         ready |= if events & UV_DISCONNECT as i32 != 0 {
             UV_DISCONNECT
         } else {
-            events as u32 & (UV_READABLE | UV_WRITABLE)
+            events & (UV_READABLE | UV_WRITABLE) as i32
         };
     }
     if status != 0 {
@@ -337,10 +337,10 @@ export!(
         }
         let mut size = 0;
         if !options.is_null() {
-            if (*options).flags & !UV_THREAD_HAS_STACK_SIZE != 0 {
+            if (*options).flags & !(UV_THREAD_HAS_STACK_SIZE as u32) != 0 {
                 return UV_EINVAL;
             }
-            if (*options).flags & UV_THREAD_HAS_STACK_SIZE != 0 {
+            if (*options).flags & UV_THREAD_HAS_STACK_SIZE as u32 != 0 {
                 size = (*options).stack_size;
             }
         }
