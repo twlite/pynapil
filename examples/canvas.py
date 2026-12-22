@@ -1,10 +1,10 @@
-import asyncio
 import math
 import random
 import time
 from pathlib import Path
 
 from pynapil import dlopen, find_binding
+
 
 def main():
     start = time.time()
@@ -18,13 +18,11 @@ def main():
     rng = random.Random(42)
     TAU = math.tau
 
-
     def circle(x, y, radius, color):
         ctx.beginPath()
         ctx.arc(x, y, radius, 0, TAU)
         ctx.fillStyle = color
         ctx.fill()
-
 
     def glow(x, y, radius, color):
         gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
@@ -33,7 +31,6 @@ def main():
 
         ctx.fillStyle = gradient
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
-
 
     # Background
 
@@ -45,7 +42,6 @@ def main():
     ctx.fillStyle = sky
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
-
     # Nebula
 
     for _ in range(100):
@@ -53,14 +49,15 @@ def main():
         y = rng.gauss(350, 120)
         radius = rng.uniform(80, 250)
 
-        color = rng.choice([
-            "rgba(100, 70, 220, 0.035)",
-            "rgba(220, 70, 150, 0.025)",
-            "rgba(40, 130, 255, 0.035)",
-        ])
+        color = rng.choice(
+            [
+                "rgba(100, 70, 220, 0.035)",
+                "rgba(220, 70, 150, 0.025)",
+                "rgba(40, 130, 255, 0.035)",
+            ]
+        )
 
         glow(x, y, radius, color)
-
 
     # Stars
 
@@ -71,7 +68,6 @@ def main():
         opacity = rng.uniform(0.15, 0.9)
 
         circle(x, y, radius, f"rgba(230, 240, 255, {opacity})")
-
 
     # Bright stars
 
@@ -92,13 +88,11 @@ def main():
         ctx.lineTo(x, y + 8)
         ctx.stroke()
 
-
     # Planet
 
     px, py, pr = 1050, 360, 215
 
     glow(px, py, 320, "rgba(100, 150, 255, 0.25)")
-
 
     def draw_rings(start, end):
         ctx.save()
@@ -117,11 +111,9 @@ def main():
 
         ctx.restore()
 
-
     # Rings behind the planet
 
     draw_rings(math.pi, TAU)
-
 
     # Planet surface
 
@@ -132,8 +124,12 @@ def main():
     ctx.clip()
 
     surface = ctx.createRadialGradient(
-        px - 95, py - 110, 10,
-        px, py, pr * 1.25,
+        px - 95,
+        py - 110,
+        10,
+        px,
+        py,
+        pr * 1.25,
     )
 
     surface.addColorStop(0, "#e6c9ff")
@@ -143,7 +139,6 @@ def main():
 
     ctx.fillStyle = surface
     ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2)
-
 
     # Atmospheric bands
 
@@ -164,12 +159,13 @@ def main():
         ctx.lineWidth = rng.uniform(1, 6)
         ctx.stroke()
 
-
     # Planet shadow
 
     shadow = ctx.createLinearGradient(
-        px - pr, py - pr,
-        px + pr, py + pr,
+        px - pr,
+        py - pr,
+        px + pr,
+        py + pr,
     )
 
     shadow.addColorStop(0, "rgba(0, 0, 0, 0)")
@@ -181,7 +177,6 @@ def main():
 
     ctx.restore()
 
-
     # Atmospheric rim
 
     ctx.beginPath()
@@ -190,16 +185,13 @@ def main():
     ctx.lineWidth = 2
     ctx.stroke()
 
-
     # Rings in front of the planet
 
     draw_rings(0, math.pi)
 
-
     # Distant horizon
 
     glow(500, 820, 420, "rgba(255, 130, 100, 0.2)")
-
 
     # Procedural mountain layers
 
@@ -215,13 +207,7 @@ def main():
             y = base
 
             for i in range(4):
-                y += (
-                    math.sin(
-                        x * frequency * (2 ** i) + phases[i]
-                    )
-                    * amplitude
-                    / (2 ** i)
-                )
+                y += math.sin(x * frequency * (2**i) + phases[i]) * amplitude / (2**i)
 
             ctx.lineTo(x, y)
 
@@ -231,12 +217,10 @@ def main():
         ctx.fillStyle = color
         ctx.fill()
 
-
     mountains(760, 55, 0.005, "#49415e", 1)
     mountains(810, 70, 0.007, "#302b47", 2)
     mountains(880, 80, 0.006, "#1a1c32", 3)
     mountains(950, 95, 0.009, "#080c1a", 4)
-
 
     # Foreground particles
 
@@ -245,11 +229,11 @@ def main():
         y = rng.uniform(940, HEIGHT)
 
         circle(
-            x, y,
+            x,
+            y,
             rng.uniform(0.4, 1.2),
             "rgba(160, 170, 220, 0.15)",
         )
-
 
     # Typography
 
@@ -264,7 +248,6 @@ def main():
     ctx.font = "16px monospace"
     ctx.fillText("DISTANCE: 582 LIGHT YEARS", 84, 195)
 
-
     # Export
 
     output = Path("canvas.png")
@@ -275,6 +258,7 @@ def main():
     print(f"Saved {output.resolve()} in {end:.2f} seconds")
     print(f"Image size: {WIDTH} x {HEIGHT}")
     print(f"File size: {output.stat().st_size / 1024:.1f} KB")
+
 
 if __name__ == "__main__":
     main()

@@ -7,9 +7,8 @@ from pynapil import find_binding
 
 class ResolverTests(unittest.TestCase):
     def test_missing_package(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaises(FileNotFoundError):
-                find_binding("missing-package", directory)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(FileNotFoundError):
+            find_binding("missing-package", directory)
 
     def test_invalid_module(self):
         with self.assertRaises(ValueError):

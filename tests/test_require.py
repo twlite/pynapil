@@ -13,13 +13,18 @@ class RequireTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.package = self.root / "node_modules" / "@example" / "demo"
         self.package.mkdir(parents=True)
-        (self.package / "package.json").write_text(json.dumps({
-            "name": "@example/demo",
-            "python": {
-                "main": "./main.py",
-                "exports": {"./utils": "./utils.py"},
-            },
-        }), encoding="utf-8")
+        (self.package / "package.json").write_text(
+            json.dumps(
+                {
+                    "name": "@example/demo",
+                    "python": {
+                        "main": "./main.py",
+                        "exports": {"./utils": "./utils.py"},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
         (self.package / "main.py").write_text("from .helper import value\n", encoding="utf-8")
         (self.package / "helper.py").write_text("value = 42\n", encoding="utf-8")
         (self.package / "utils.py").write_text("value = 7\n", encoding="utf-8")

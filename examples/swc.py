@@ -1,7 +1,5 @@
-import argparse
 import asyncio
 import json
-from pathlib import Path
 
 from pynapil import dlopen, find_binding
 

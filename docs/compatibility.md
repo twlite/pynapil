@@ -41,9 +41,10 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@img/sharp-linux-x64` | 0.35.6 | Async PNG metadata extraction using its libvips dependency |
 | `@neplex/vectorizer-linux-x64-gnu` | 0.1.0 | Sync and async image tracing, optimization, streamed SVG callbacks, queued cancellation |
 
-Linux x86-64 with CPython 3.12 has been tested locally. The CI matrix is configured
-for Linux, macOS, and Windows on CPython 3.12, 3.13, and 3.14. Windows
-code is cross-checked, but runtime validation on Windows and macOS requires CI.
+The CI matrix tests Linux, macOS, and Windows on CPython 3.12 through 3.15.
+Local pre-release validation also covers macOS arm64. A configured CI target is
+not proof that its current run has passed; inspect the workflow results before
+releasing. Free-threaded CPython and subinterpreters are unsupported.
 
 The Windows loader supports dynamic symbol lookups from the process executable
 (such as napi-rs) and RVA-based delay imports from `node.exe`, `node.dll`, and
@@ -72,7 +73,7 @@ operations implemented in the value model.
 - Native libraries remain mapped for the process lifetime. Explicit unloading,
   shared interpreter state, and experimental Node-API
   functions are not supported.
-- Cleanup and finalization ordering may differ from Node.js. An addon with an
+- Cleanup hooks run before object and instance-data finalizers. An addon with an
   async cleanup hook must eventually remove its hook or shutdown will wait.
 
 For these reasons, a library that imports only stable Node-API symbols may
@@ -98,8 +99,9 @@ Implemented functionality:
 
 Managed loops run when Python calls `poll()` or awaits a native promise, including
 unreferenced handles with pending events. Standalone loops can be driven using
-`uv_run()`. There is no event loop file descriptor, and standalone blocking
-scheduling and phase ordering have not been exhaustively compared with libuv.
+`uv_run()`. Linux and supported BSD/macOS targets expose a pollable backend descriptor.
+Windows does not. Standalone blocking scheduling and phase ordering have not
+been exhaustively compared with libuv.
 
 This is a subset, not a replacement for every libuv API. Native socket/pipe
 creation, streams, filesystem requests and watchers, DNS, processes, signals,

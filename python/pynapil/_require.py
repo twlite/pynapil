@@ -72,10 +72,11 @@ def require(module: str, cwd: str | os.PathLike[str] | None = None):
             raise ModuleNotFoundError(f"No Python export for {module}")
         return dlopen(find_binding(package, cwd=root))
     if not isinstance(config, dict):
-        raise ImportError(f"Invalid python manifest in {directory}")
+        # Malformed package metadata is an import failure, regardless of its JSON type.
+        raise ImportError(f"Invalid python manifest in {directory}")  # noqa: TRY004
     exports = config.get("exports", {})
     if not isinstance(exports, dict):
-        raise ImportError(f"Invalid python.exports in {directory}")
+        raise ImportError(f"Invalid python.exports in {directory}")  # noqa: TRY004
     target = exports.get("./" + subpath) if subpath else exports.get(".", config.get("main"))
     if target is None:
         if subpath:

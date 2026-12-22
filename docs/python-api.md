@@ -183,3 +183,9 @@ The default abort reason is a Python `AbortError`. The signal is not a complete
 DOM EventTarget implementation. It supports abort listeners and the `once`
 option; dispatch from a different thread and automatic cancellation of Python
 asyncio tasks are not supported.
+
+At shutdown, unresolved native promises are rejected with `RuntimeError` and
+native functions stop accepting calls. Cancelling an asyncio task waiting on a
+native promise only cancels that waiter. It does not free the native request or
+cancel work already executing. The request retains its inputs until completion.
+Use an addon's explicit cancellation API when one is available.

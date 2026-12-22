@@ -9,15 +9,28 @@ the addon is required.
 
 ## Installation
 
-Building from source requires CPython 3.12 or later, Rust 1.85 or later, and
-libclang. The native implementation targets Linux, macOS, and Windows. Linux
-is tested locally; Windows and macOS are part of the CI matrix.
+Install a published release with:
+
+```sh
+python -m pip install pynapil
+```
+
+Release wheels target CPython 3.12 through 3.15 on Linux (glibc 2.28 or later,
+x86_64 and aarch64), macOS 11 or later (x86_64 and arm64), and Windows x86_64.
+They require no Rust, clang, Node.js, or separate libuv installation at runtime.
+An addon may require additional native libraries of its own. Free-threaded
+CPython builds, PyPy, and subinterpreters are unsupported.
+
+Before the first PyPI publication, or to develop Pynapil, build from source:
 
 ```sh
 git clone https://github.com/twlite/pynapil.git
 cd pynapil
 python -m pip install .
 ```
+
+Source builds require Rust 1.85 or later, a platform C toolchain, and LLVM's
+libclang. See [development](docs/development.md) for platform setup and tests.
 
 ## Usage
 
@@ -70,6 +83,24 @@ assert list(memoryview(pixels.data)) == [255, 204, 51, 255]
 
 See [the Python API](docs/python-api.md) for argument conversion, constructors,
 callbacks, promises, and memory ownership.
+
+## Runtime lifecycle
+
+Load and call an addon on the same Python thread, preferably the main thread.
+Call `poll()` regularly for native callbacks and pending close callbacks. Awaiting
+a native promise or calling its `.result(timeout=...)` also pumps that thread's
+native loop. Pynapil does not keep Python running just because a native handle
+is referenced.
+
+GUI applications must finish their toolkit's close lifecycle before ending the
+pump. A disposed window does not necessarily mean its application has finished
+processing destruction events. See [the WebviewJS example](examples/webview.py).
+
+At interpreter exit, Pynapil stops thread-safe callbacks, runs cleanup hooks,
+drains worker completions and pending closes, and releases environment references.
+Native workers must eventually return and asynchronous cleanup hooks must remove
+themselves. Pynapil cannot safely force-terminate arbitrary native code. Addons
+loaded on another thread must be shut down on that thread before it exits.
 
 ## Compatibility
 
@@ -152,3 +183,5 @@ back to native binding discovery. Unlisted subpaths are rejected.
 This convention does not execute JavaScript or install Python dependencies.
 Only require trusted packages: Python wrappers and native addons execute
 with the current process privileges.
+
+Maintainers: see [release instructions](docs/releases.md) for validation and PyPI publishing.

@@ -27,34 +27,24 @@ Node.js.
 
 ## Native package tests
 
-On Linux x86-64 with glibc or Windows x64, Node's npm command is useful to download the pinned
-native binaries. npm is only used to retrieve the fixtures. Pynapil itself
-does not need Node.js.
+Fetch pinned native binaries and run all package integration tests available on
+the current platform:
 
 ```sh
-bash scripts/download-test-addons.sh /tmp/pynapil-addons
-
-PYNAPIL_CANVAS_ADDON=/tmp/pynapil-addons/canvas/package/skia.linux-x64-gnu.node \
-PYNAPIL_XXHASH_ADDON=/tmp/pynapil-addons/xxhash/package/xxhash.linux-x64-gnu.node \
-PYNAPIL_BCRYPT_ADDON=/tmp/pynapil-addons/bcrypt/package/bcrypt.linux-x64-gnu.node \
-PYNAPIL_SWC_ADDON=/tmp/pynapil-addons/swc/package/swc.linux-x64-gnu.node \
-PYNAPIL_SERIALPORT_ADDON=/tmp/pynapil-addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node \
-PYNAPIL_WATCHER_ADDON=/tmp/pynapil-addons/watcher/package/watcher.node \
-PYNAPIL_SHARP_ADDON=/tmp/pynapil-addons/sharp/package/lib/sharp-linux-x64-0.35.6.node \
-PYNAPIL_VECTOR_ADDON=/tmp/pynapil-addons/vectorizer/package/vectorizer.linux-x64-gnu.node \
-LD_LIBRARY_PATH=/tmp/pynapil-addons/vips/package/lib \
-python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
+python scripts/test_addons.py /tmp/pynapil-addons --test
 ```
 
-On Windows, the script selects Windows x64 packages. See the package CI job
-for their environment variables. The fixtures link against a generated import
-library with delay imports from `node.exe` rather than linking Node.js itself.
+Use a fresh temporary directory for each run. The script supports Linux x86_64
+and aarch64, macOS x86_64 and arm64, and Windows x86_64. It checks npm archive
+integrity, downloads exact versions, and fails if an expected binary is absent.
+It does not execute npm installation scripts or require Node.js. The tests load
+the native exports directly. They do not run the packages' JavaScript wrappers.
+Windows excludes the Unix pseudoterminal and sharp fixtures. CI runs the complete
+configured set rather than making failures optional.
 
-For a quick manual canvas test:
-
-```sh
-python examples/canvas.py /tmp/pynapil-addons/canvas/package/skia.linux-x64-gnu.node
-```
+The C fixtures on Windows require LLVM, a Visual Studio developer shell, and
+the Windows SDK. They link to a generated import library with delay imports from
+`node.exe`, without linking Node.js itself.
 
 ## Native loop tests
 
@@ -73,7 +63,7 @@ Additional runnable examples are in [examples](../examples/).
 
 ```sh
 cargo fmt --all
-ruff format python tests examples
+ruff format python tests examples scripts
 ```
 
 Do not format or otherwise modify the upstream headers under `vendor/node-api` or `vendor/libuv`.
@@ -86,3 +76,23 @@ When adding support for a new feature, write a C fixture using the upstream
 headers, then exercise it through Python. Test nontrivial error and ownership
 paths as well as successful calls. Where practical, compare behavior with
 Node.js running the same fixture.
+
+## Distribution validation
+
+```sh
+python -m pip install maturin twine packaging
+maturin build --release --locked --strip --out dist
+maturin sdist --out dist
+python scripts/check_dist.py dist
+python -m twine check --strict dist/*
+python -m pip wheel --no-deps --wheel-dir rebuilt dist/*.tar.gz
+```
+
+Use a clean virtual environment to install the resulting wheel before running
+the tests. Do not use an editable installation for release validation. Lifecycle
+regressions run in subprocesses with ten-second deadlines. On Unix, fixture
+undefined-behavior checks can also be run with `CC='clang -fsanitize=undefined
+-fno-sanitize-recover=all'`. This instruments the C fixtures, not Rust or external
+addon binaries.
+
+See [release instructions](releases.md) for the wheel matrix and trusted publisher.

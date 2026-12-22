@@ -1,7 +1,5 @@
-import argparse
 import asyncio
 from getpass import getpass
-from pathlib import Path
 
 from pynapil import dlopen, find_binding
 

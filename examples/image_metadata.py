@@ -2,7 +2,7 @@ import argparse
 import time
 from pathlib import Path
 
-from pynapil import dlopen, poll, find_binding
+from pynapil import dlopen, find_binding, poll
 
 parser = argparse.ArgumentParser(description="Read image metadata with sharp's native addon")
 parser.add_argument("image", type=Path)
