@@ -1,6 +1,6 @@
-# Pineapple
+# Pynapil
 
-Pineapple loads Node-API native addons directly into CPython. It resolves the
+Pynapil (Python Node-API Loader) (pronounced pineapple 🍍) loads Node-API native addons directly into CPython. It resolves the
 Node-API C symbols that a `.node` library imports and maps the values returned
 by its native functions to Python objects.
 
@@ -9,11 +9,13 @@ the addon is required.
 
 ## Installation
 
-Python 3.12 or later, a C++17 compiler, and Linux or macOS are required.
+Building from source requires CPython 3.12 or later, Rust 1.85 or later, and
+libclang. The native implementation targets Linux, macOS, and Windows. Linux
+is tested locally; Windows and macOS are part of the CI matrix.
 
 ```sh
-git clone https://github.com/twlite/pineapple.git
-cd pineapple
+git clone https://github.com/twlite/pynapil.git
+cd pynapil
 python -m pip install .
 ```
 
@@ -24,7 +26,7 @@ and classes can be called directly, and native properties are available as
 Python attributes.
 
 ```python
-from pineapple import dlopen
+from pynapil import dlopen
 
 addon = dlopen("./math.node")
 print(addon.add(20, 22))
@@ -37,7 +39,7 @@ JavaScript package wrapper rather than the native library.
 
 ```python
 from pathlib import Path
-from pineapple import dlopen
+from pynapil import dlopen
 
 canvas_mod = dlopen("./skia.linux-x64-gnu.node")
 
@@ -71,18 +73,18 @@ callbacks, promises, and memory ownership.
 
 ## Compatibility
 
-Pineapple exports all 155 stable C ABI symbols declared by Node-API version 10.
+Pynapil exports all 155 stable C ABI symbols declared by Node-API version 10.
 The implementation covers values, properties, native functions and classes,
 references, scopes, exceptions, external data, buffers, typed arrays, promises,
 async work, thread-safe functions, and environment lifecycle hooks.
 
 The ABI inventory is not a claim of complete behavioral compatibility with
-Node.js. In particular, Pineapple does not execute JavaScript. Addons which use
+Node.js. In particular, Pynapil does not execute JavaScript. Addons which use
 `napi_run_script()`, import V8 internals, or rely on the JavaScript side of an
 npm package may not work. There is no npm module loader.
 
-Pineapple implements the libuv addon ABI for timers, async notifications,
-worker requests, file descriptor readiness, and handle lifecycle. No libuv
+Pynapil implements the libuv addon ABI for timers, async notifications,
+worker requests, descriptor or socket readiness, and handle lifecycle. No libuv
 shared library is loaded.
 
 The integration tests load precompiled canvas, xxHash, bcrypt, SWC, SerialPort,
@@ -98,7 +100,7 @@ test instructions.
 
 A Node-API addon is native executable code. Loading one gives it the same
 access to memory, files, and system resources as the Python process. Load
-only addons you trust. Pineapple does not provide a sandbox.
+only addons you trust. Pynapil does not provide a sandbox.
 
 ## License
 

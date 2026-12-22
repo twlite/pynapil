@@ -3,7 +3,7 @@ import asyncio
 import json
 from pathlib import Path
 
-from pineapple import dlopen
+from pynapil import dlopen
 
 
 async def main():

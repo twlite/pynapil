@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from pineapple import dlopen
+from pynapil import dlopen
 
 parser = argparse.ArgumentParser(description="Hash a file with xxHash's native addon")
 parser.add_argument("addon", type=Path)

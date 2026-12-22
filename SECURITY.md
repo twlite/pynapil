@@ -1,6 +1,6 @@
 # Security
 
-Pineapple executes native addons with the privileges of the Python process.
+Pynapil executes native addons with the privileges of the Python process.
 It is not a sandbox. Loading untrusted addons is equivalent to loading an
 untrusted shared library.
 

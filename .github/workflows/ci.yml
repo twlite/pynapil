@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.12', '3.13', '3.14']
     runs-on: ${{ matrix.os }}
     steps:
@@ -18,13 +18,37 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install LLVM (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
+      - name: Configure LLVM (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-isysroot $(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Configure LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+      - run: cargo fmt --all --check
       - name: Build and install
         run: python -m pip install .
       - name: Test
         run: python -X faulthandler -m unittest discover -s tests -v
 
   packages:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,18 +57,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install LLVM (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
+      - name: Configure LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
       - run: python -m pip install .
       - name: Fetch pinned native addons
+        shell: bash
         run: bash scripts/download-test-addons.sh "$RUNNER_TEMP/addons"
-      - name: Test native packages
+      - name: Test native packages (Linux)
+        if: runner.os == 'Linux'
         run: python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
         env:
-          PINEAPPLE_CANVAS_ADDON: ${{ runner.temp }}/addons/canvas/package/skia.linux-x64-gnu.node
-          PINEAPPLE_XXHASH_ADDON: ${{ runner.temp }}/addons/xxhash/package/xxhash.linux-x64-gnu.node
-          PINEAPPLE_BCRYPT_ADDON: ${{ runner.temp }}/addons/bcrypt/package/bcrypt.linux-x64-gnu.node
-          PINEAPPLE_SWC_ADDON: ${{ runner.temp }}/addons/swc/package/swc.linux-x64-gnu.node
-          PINEAPPLE_SERIALPORT_ADDON: ${{ runner.temp }}/addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node
-          PINEAPPLE_WATCHER_ADDON: ${{ runner.temp }}/addons/watcher/package/watcher.node
-          PINEAPPLE_SHARP_ADDON: ${{ runner.temp }}/addons/sharp/package/lib/sharp-linux-x64-0.35.6.node
-          PINEAPPLE_VECTOR_ADDON: ${{ runner.temp }}/addons/vectorizer/package/vectorizer.linux-x64-gnu.node
+          PYNAPIL_CANVAS_ADDON: ${{ runner.temp }}/addons/canvas/package/skia.linux-x64-gnu.node
+          PYNAPIL_XXHASH_ADDON: ${{ runner.temp }}/addons/xxhash/package/xxhash.linux-x64-gnu.node
+          PYNAPIL_BCRYPT_ADDON: ${{ runner.temp }}/addons/bcrypt/package/bcrypt.linux-x64-gnu.node
+          PYNAPIL_SWC_ADDON: ${{ runner.temp }}/addons/swc/package/swc.linux-x64-gnu.node
+          PYNAPIL_SERIALPORT_ADDON: ${{ runner.temp }}/addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node
+          PYNAPIL_WATCHER_ADDON: ${{ runner.temp }}/addons/watcher/package/watcher.node
+          PYNAPIL_SHARP_ADDON: ${{ runner.temp }}/addons/sharp/package/lib/sharp-linux-x64-0.35.6.node
+          PYNAPIL_VECTOR_ADDON: ${{ runner.temp }}/addons/vectorizer/package/vectorizer.linux-x64-gnu.node
           LD_LIBRARY_PATH: ${{ runner.temp }}/addons/vips/package/lib
+      - name: Test native packages (Windows)
+        if: runner.os == 'Windows'
+        run: python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
+        env:
+          PYNAPIL_CANVAS_ADDON: ${{ runner.temp }}/addons/canvas/package/skia.win32-x64-msvc.node
+          PYNAPIL_XXHASH_ADDON: ${{ runner.temp }}/addons/xxhash/package/xxhash.win32-x64-msvc.node
+          PYNAPIL_BCRYPT_ADDON: ${{ runner.temp }}/addons/bcrypt/package/bcrypt.win32-x64-msvc.node
+          PYNAPIL_SWC_ADDON: ${{ runner.temp }}/addons/swc/package/swc.win32-x64-msvc.node
+          PYNAPIL_WATCHER_ADDON: ${{ runner.temp }}/addons/watcher/package/watcher.node
+          PYNAPIL_VECTOR_ADDON: ${{ runner.temp }}/addons/vectorizer/package/vectorizer.win32-x64-msvc.node

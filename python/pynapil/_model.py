@@ -177,7 +177,7 @@ class Object:
         return iter(self._keys(0, 2, 1))
 
     def __repr__(self):
-        return f"<pineapple.{type(self).__name__} at 0x{id(self):x}>"
+        return f"<pynapil.{type(self).__name__} at 0x{id(self):x}>"
 
 
 class Array(Object):
@@ -671,3 +671,15 @@ def _global():
         obj._set(name, value)
     obj._set("globalThis", obj)
     return obj
+
+
+def _encode_string(value, encoding):
+    import sys
+
+    codec = "utf-16-le" if sys.byteorder == "little" else "utf-16-be"
+    if encoding == 2:
+        return value.encode(codec, "surrogatepass")
+    if encoding == 1:
+        data = value.encode(codec, "surrogatepass")
+        return data[0 if sys.byteorder == "little" else 1 :: 2]
+    return value.encode(codec, "surrogatepass").decode(codec, "replace").encode("utf-8")

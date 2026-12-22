@@ -1,9 +1,11 @@
 # Architecture
 
-Pineapple contains a CPython extension, a value model written in Python, and a
-small public package API. The extension is loaded with global symbol visibility
-before any native addon is opened. Native addons link their unresolved
-Node-API imports against that extension through the operating system loader.
+Pynapil contains a CPython extension, a value model written in Python, and a
+small public package API. Rust implements the C ABI using CPython's FFI.
+On Unix, the extension is loaded with global symbol visibility before opening
+addons. On Windows, the loader redirects the addon's dynamic Node-API symbol
+lookups and supported delay imports to the native extension. It does not
+modify the Python executable or other libraries.
 
 ## Environments and handles
 
@@ -27,7 +29,7 @@ released.
 
 Simple values use CPython's native types. Objects, arrays, descriptors,
 symbols, dates, promise wrappers, and native functions are implemented in
-`src/pineapple/_model.py`. A native function holds a capsule containing the
+`python/pynapil/_model.py`. A native function holds a capsule containing the
 environment, C callback pointer, and its callback data.
 
 On a Python call, the runtime creates an entry frame and converts the
@@ -53,16 +55,16 @@ awaitable polls while yielding control to asyncio.
 ## Native loop
 
 The native loop exports a subset of libuv's public C ABI. The addon owns the
-memory for its handles and requests; Pineapple stores scheduling and lifecycle
+memory for its handles and requests; Pynapil stores scheduling and lifecycle
 state separately in a registry keyed by their addresses. Public handle fields
-are initialized in the addon-owned storage. The vendored libuv headers define
-the sizes and signatures; no libuv implementation is linked or loaded.
+are initialized in the addon-owned storage. Bindgen generates Rust types using the vendored libuv headers; no libuv implementation is linked or loaded.
 
 Each addon receives a loop from `napi_get_uv_event_loop()`. During an addon
 callback, `uv_default_loop()` resolves to the same environment-local loop. Timers
 use a monotonic clock. Async notifications coalesce until dispatched, and
 libuv work requests share the native worker pool with Node-API async work.
-File descriptors are sampled with POSIX `poll()` without blocking Python.
+File descriptor readiness uses POSIX `poll()` on Unix. Windows socket readiness
+uses `WSAPoll()`. Neither blocks the Python owner during managed polling.
 
 Registry locks protect cross-thread signals and work state. All callbacks run
 outside registry locks, and managed loops are driven on the owner thread by
@@ -76,7 +78,7 @@ Node.js defines the public ABI in its
 
 The organization of the native implementation and life cycle were informed
 by [Tuki](https://github.com/tukijs/tuki/tree/main/extensions/napi) and
-[Deno](https://github.com/denoland/deno/tree/main/ext/napi). Pineapple uses
+[Deno](https://github.com/denoland/deno/tree/main/ext/napi). Pynapil uses
 CPython objects rather than LibJS or V8 handles. The implementation is
 independent; only the public [Node.js](https://github.com/nodejs/node/tree/v24.22.1/src) and
 [libuv](https://github.com/libuv/libuv/tree/v1.51.0/include) headers are vendored.

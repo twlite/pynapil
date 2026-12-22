@@ -8,3 +8,10 @@ build/
 dist/
 .venv/
 .pytest_cache/
+
+/target/
+*.pyd
+*.dll
+*.lib
+*.exp
+*.obj

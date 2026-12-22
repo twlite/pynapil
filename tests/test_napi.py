@@ -1,6 +1,9 @@
 import asyncio
+import ctypes
 import gc
 import os
+import platform
+import re
 import shlex
 import subprocess
 import sys
@@ -8,12 +11,67 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pineapple import BigInt, Object, Symbol, dlopen, poll, undefined
+from pynapil import BigInt, Object, Symbol, _native, dlopen, poll, undefined
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def header_symbols(include_uv=False):
+    compiler = shlex.split(os.environ.get("CC", "clang" if os.name == "nt" else "cc"))
+    command = compiler + [
+        "-E",
+        "-P",
+        "-DNAPI_VERSION=10",
+        "-I",
+        str(ROOT / "vendor/node-api"),
+        "-I",
+        str(ROOT / "vendor/libuv/include"),
+        "-include",
+        "node_api.h",
+    ]
+    if include_uv:
+        command += ["-include", "uv.h"]
+    command += ["-x", "c", "-"]
+    header = subprocess.run(command, input="", text=True, capture_output=True, check=True).stdout
+    pattern = r"\b((?:napi|node_api|uv)_[a-z0-9_]+)\s*\("
+    return set(re.findall(pattern, header)) - {"napi_value"}
+
+
 def compile_addon(source, filename, include_dirs=()):
+    if os.name == "nt":
+        library = ctypes.CDLL(_native.__file__)
+        exports = sorted(name for name in header_symbols(True) if hasattr(library, name))
+        definition = filename.with_suffix(".def")
+        definition.write_text("LIBRARY node.exe\nEXPORTS\n" + "\n".join(exports) + "\n")
+        imports = filename.with_suffix(".lib")
+        machine = {"AMD64": "X64", "ARM64": "ARM64", "x86": "X86"}[platform.machine()]
+        subprocess.run(
+            ["lib", "/NOLOGO", f"/DEF:{definition}", f"/MACHINE:{machine}", f"/OUT:{imports}"],
+            check=True,
+        )
+        command = [
+            "clang-cl",
+            "/nologo",
+            "/LD",
+            "/std:c11",
+            "/DBUILDING_NODE_EXTENSION",
+            "/DNAPI_VERSION=10",
+            f"/I{ROOT / 'vendor/node-api'}",
+        ]
+        command += [f"/I{directory}" for directory in include_dirs]
+        command += [
+            str(ROOT / "tests" / source),
+            f"/Fe:{filename}",
+            f"/Fo:{filename.with_suffix('.obj')}",
+            "/link",
+            str(imports),
+            "delayimp.lib",
+            "ws2_32.lib",
+            "/DELAYLOAD:node.exe",
+        ]
+        subprocess.run(command, check=True, cwd=filename.parent)
+        return
+
     command = shlex.split(os.environ.get("CC", "cc"))
     command += ["-std=c11", "-fPIC", "-DNAPI_VERSION=10", "-I", str(ROOT / "vendor/node-api")]
     for directory in include_dirs:
@@ -29,7 +87,7 @@ def compile_addon(source, filename, include_dirs=()):
 class NativeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt")
         cls.path = Path(cls.tmp.name) / "addon.node"
         compile_addon("addon.c", cls.path)
         cls.addon = dlopen(cls.path)
@@ -139,7 +197,7 @@ class NativeTests(unittest.TestCase):
 class LibuvTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt")
         path = Path(cls.tmp.name) / "uv.node"
         compile_addon("uv_addon.c", path, [ROOT / "vendor/libuv/include"])
         cls.addon = dlopen(path)
@@ -159,9 +217,7 @@ class LibuvTests(unittest.TestCase):
         self.assertEqual([job.result(5) for job in jobs], [42] * 20)
 
     def test_cancel_work(self):
-        import errno
-
-        self.assertEqual(self.addon.cancelWork().result(5), -errno.ECANCELED)
+        self.assertEqual(self.addon.cancelWork().result(5), 1)
 
     def test_idle_prepare_check(self):
         self.assertEqual(self.addon.phases().result(5), 123)

@@ -1,7 +1,9 @@
 #include <node_api.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 #include <uv.h>
 
 #define CHECK(call)                                                                                \
@@ -175,7 +177,7 @@ static void after_cancel(uv_work_t* req, int status) {
     cancel_data* data = req->data;
     if (req == &data->requests[4]) {
         if (status != UV_ECANCELED) abort();
-        data->result.count = status;
+        data->result.count = 1;
     } else {
         CHECK(status);
     }
@@ -305,13 +307,23 @@ static napi_value phases(napi_env env, napi_callback_info info) {
 typedef struct {
     outcome result;
     uv_poll_t poll;
+#ifdef _WIN32
+    SOCKET descriptors[2];
+#else
     int descriptors[2];
+#endif
 } poll_data;
 
 static void poll_closed(uv_handle_t* handle) {
     poll_data* data = handle->data;
+#ifdef _WIN32
+    closesocket(data->descriptors[0]);
+    closesocket(data->descriptors[1]);
+    WSACleanup();
+#else
     close(data->descriptors[0]);
     close(data->descriptors[1]);
+#endif
     resolve(&data->result);
     free(data);
 }
@@ -321,7 +333,11 @@ static void readable(uv_poll_t* handle, int status, int events) {
     poll_data* data = handle->data;
     if (!(events & UV_READABLE)) abort();
     unsigned char byte;
+#ifdef _WIN32
+    if (recv(data->descriptors[0], (char*)&byte, 1, 0) != 1) abort();
+#else
     if (read(data->descriptors[0], &byte, 1) != 1) abort();
+#endif
     data->result.count = byte;
     CHECK(uv_poll_stop(handle));
     uv_close((uv_handle_t*)handle, poll_closed);
@@ -331,14 +347,39 @@ static napi_value pipe_poll(napi_env env, napi_callback_info info) {
     (void)info;
     poll_data* data = calloc(1, sizeof(*data));
     napi_value value = promise(env, &data->result);
+#ifdef _WIN32
+    WSADATA ws;
+    CHECK(WSAStartup(MAKEWORD(2, 2), &ws));
+    SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener == INVALID_SOCKET) abort();
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(bind(listener, (struct sockaddr*)&address, sizeof(address)));
+    CHECK(listen(listener, 1));
+    int length = sizeof(address);
+    CHECK(getsockname(listener, (struct sockaddr*)&address, &length));
+    data->descriptors[1] = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (data->descriptors[1] == INVALID_SOCKET) abort();
+    CHECK(connect(data->descriptors[1], (struct sockaddr*)&address, length));
+    data->descriptors[0] = accept(listener, NULL, NULL);
+    if (data->descriptors[0] == INVALID_SOCKET) abort();
+    closesocket(listener);
+    CHECK(uv_poll_init_socket(loop_for(env), &data->poll, data->descriptors[0]));
+#else
     CHECK(pipe(data->descriptors));
     CHECK(uv_poll_init(loop_for(env), &data->poll, data->descriptors[0]));
+#endif
     data->poll.data = data;
     uv_os_fd_t fd;
     CHECK(uv_fileno((uv_handle_t*)&data->poll, &fd));
-    if (fd != data->descriptors[0]) abort();
+    if ((uintptr_t)fd != (uintptr_t)data->descriptors[0]) abort();
     CHECK(uv_poll_start(&data->poll, UV_READABLE, readable));
+#ifdef _WIN32
+    if (send(data->descriptors[1], "*", 1, 0) != 1) abort();
+#else
     if (write(data->descriptors[1], "*", 1) != 1) abort();
+#endif
     return value;
 }
 

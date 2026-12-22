@@ -3,7 +3,7 @@ import asyncio
 from getpass import getpass
 from pathlib import Path
 
-from pineapple import dlopen
+from pynapil import dlopen
 
 
 async def main():

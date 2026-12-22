@@ -1,12 +1,16 @@
-# Working on Pineapple
+# Working on Pynapil
 
-Pineapple is a CPython host for the Node-API C ABI. It does not embed Node.js or
+Pynapil is a CPython host for the Node-API C ABI. It does not embed Node.js or
 a JavaScript engine.
 
 ## Repository layout
 
-- `src/pineapple/`: public Python API and the Python value model.
-- `native/`: C++ implementation of Node-API and the CPython extension.
+- `python/pynapil/`: public Python API and the Python value model.
+- `src/runtime.rs`: environments, handles, Python reference ownership, and extension entry points.
+- `src/napi/`: Node-API implementation.
+- `src/uv/`: native loop implementation and platform functions.
+- `src/loader.rs` and `src/loader_windows.rs`: native addon loading.
+- `build.rs`: generates Rust ABI layouts from vendored headers.
 - `vendor/node-api/`: upstream Node-API headers, supplied verbatim.
 - `vendor/libuv/`: upstream libuv ABI headers only; no libuv implementation.
 - `tests/`: native C fixtures, ABI inventory, and real addon integration tests.
@@ -14,15 +18,18 @@ a JavaScript engine.
 
 ## Implementation rules
 
-- Keep the C ABI identical to the upstream declarations. Include the vendored
-  headers rather than declaring separate copies of Node-API types or signatures.
+- Keep the C ABI identical to the upstream declarations. Generate ABI layouts from the vendored
+  headers rather than maintaining separate declarations.
 - Preserve Python exception identity and reference ownership. Use the `Ref`
   RAII wrapper for owned references; distinguish borrowed and owned references.
 - Never dereference an opaque `napi_value` token. Resolve it through the current
   environment and its active scopes.
 - Call Python only with the GIL held on the owner thread. Native worker
   execution does not hold the GIL. Route completions and thread-safe callbacks
-  through the owner-thread queue.
+  through the owner-thread queue. Worker state must carry opaque addresses or
+  synchronized data, never borrowed Python references.
+- The Windows loader may redirect imports in an addon, but must never alter
+  the process executable or unrelated loaded modules.
 - Keep native library mappings alive while callbacks or data can refer to them.
 - Keep libuv scheduling state in the native loop registry. Never pass an emulated
   loop or handle to a separately linked libuv implementation.
@@ -47,6 +54,5 @@ New ABI behavior must have a test using a compiled C addon where possible.
 Run the real package tests when touching function calls, object semantics,
 memory, or asynchronous behavior. See `docs/development.md`.
 
-Format C and C++ with clang-format using the repository configuration. Format
-Python using Ruff. Keep the compatibility document accurate; the existence
+Format Rust with rustfmt and Python with Ruff. Keep the native C fixtures formatted consistently. Keep the compatibility document accurate; the existence
 of an exported symbol is not proof that Node's semantics are implemented.

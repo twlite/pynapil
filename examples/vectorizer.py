@@ -2,7 +2,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from pineapple import AbortController, dlopen
+from pynapil import AbortController, dlopen
 
 
 async def main():

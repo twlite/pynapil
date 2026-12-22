@@ -15,7 +15,7 @@ registration function raises `ImportError`. File resolution may raise standard
 Python filesystem exceptions.
 
 ```python
-from pineapple import dlopen
+from pynapil import dlopen
 
 addon = dlopen("./example.node")
 assert dlopen("./example.node") is addon
@@ -47,7 +47,7 @@ Node-API BigInt type. Ordinary Python integers are Number values as far as
 the ABI is concerned, and native number conversion can lose precision.
 
 ```python
-from pineapple import BigInt, undefined
+from pynapil import BigInt, undefined
 
 assert addon.echo(undefined) is undefined
 assert addon.echo(None) is None
@@ -118,9 +118,9 @@ Python object.
 
 ## Promises and scheduling
 
-Native promises are instances of `pineapple.Promise`. Await them directly in
+Native promises are instances of `pynapil.Promise`. Await them directly in
 asyncio or call `result(timeout=None)` to block the calling thread while pumping
-Pineapple's queue.
+Pynapil's queue.
 
 ```python
 value = addon.compute().result(timeout=5)
@@ -139,7 +139,7 @@ callbacks, and promise reactions. The built-in libuv-compatible loop is driven i
 nonblocking mode as part of polling.
 
 ```python
-from pineapple import poll
+from pynapil import poll
 
 dispatched = poll(limit=256)
 ```
@@ -158,7 +158,7 @@ the signal and dispatches its abort handlers once, on the owner thread.
 ```python
 import asyncio
 
-from pineapple import AbortController, dlopen
+from pynapil import AbortController, dlopen
 
 vectorizer = dlopen("vectorizer.node")
 

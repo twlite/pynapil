@@ -3,7 +3,7 @@
 ## Native ABI
 
 The public headers are taken from Node.js v24.22.1
-(`ce7aaf1cee78b8cf0ce17364260535c418d3ed26`). Pineapple exports the 155 stable
+(`ce7aaf1cee78b8cf0ce17364260535c418d3ed26`). Pynapil exports the 155 stable
 Node-API version 10 function symbols, including the deprecated registration
 entry point. The loader rejects addons explicitly requesting a newer version.
 The export test checks the symbols against the preprocessed upstream headers.
@@ -42,13 +42,18 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@neplex/vectorizer-linux-x64-gnu` | 0.1.0 | Sync and async image tracing, optimization, streamed SVG callbacks, queued cancellation |
 
 Linux x86-64 with CPython 3.12 has been tested locally. The CI matrix is configured
-for Linux and macOS on CPython 3.12, 3.13, and 3.14. Windows support is not
-implemented. Windows addons need executable import and delay-load redirection,
-not merely a different filename extension.
+for Linux, macOS, and Windows on CPython 3.12, 3.13, and 3.14. Windows
+code is cross-checked, but runtime validation on Windows and macOS requires CI.
+
+The Windows loader supports dynamic symbol lookups from the process executable
+(such as napi-rs) and RVA-based delay imports from `node.exe`, `node.dll`, and
+`libnode.dll`. Ordinary static imports from those modules, ordinal imports,
+and calls made by an addon during DLL initialization before import redirection
+are unsupported.
 
 ## Differences from Node.js
 
-Pineapple represents JavaScript-like values using Python. There is no full
+Pynapil represents JavaScript-like values using Python. There is no full
 ECMAScript object model, script evaluator, module loader, Node standard library,
 or V8 API. Built-in globals are limited to the Python-backed types and
 operations implemented in the value model.
@@ -62,20 +67,20 @@ operations implemented in the value model.
 - Async contexts capture Python context variables, not Node's async_hooks
   resource graph. Thread-safe function ref/unref do not keep Python running
   after the main script exits.
-- The Node version query reports Pineapple's version and release name, rather
+- The Node version query reports Pynapil's version and release name, rather
   than claiming to be a Node.js runtime.
 - Native libraries remain mapped for the process lifetime. Explicit unloading,
-  shared interpreter state, Windows loader support, and experimental Node-API
+  shared interpreter state, and experimental Node-API
   functions are not supported.
 - Cleanup and finalization ordering may differ from Node.js. An addon with an
   async cleanup hook must eventually remove its hook or shutdown will wait.
 
 For these reasons, a library that imports only stable Node-API symbols may
-still require behavior Pineapple does not provide.
+still require behavior Pynapil does not provide.
 
 ## libuv
 
-Pineapple provides its own native loop. It does not install, link, or dynamically
+Pynapil provides its own native loop. It does not install, link, or dynamically
 load libuv. The vendored headers are from libuv v1.51.0
 (`5152db2cbfeb5582e9c27c5ea1dba2cd9e10759b`) and are used only to define the
 public ABI.
@@ -85,10 +90,10 @@ Implemented functionality:
 - Per-addon loops and `uv_default_loop()` during native callbacks.
 - Standalone loops created with `uv_loop_init()` or `uv_loop_new()`.
 - One-shot and repeating timers, async notifications, idle/prepare/check phases.
-- `uv_poll_*` file descriptor readiness, implemented using POSIX polling.
+- `uv_poll_*` descriptor readiness using POSIX polling or Windows socket polling.
 - `uv_queue_work()`, cancellation of queued requests, and owner-thread completion.
 - Deferred close, handle references, loop liveness, walk, time and size queries.
-- POSIX mutexes, reader/writer locks, condition variables, thread creation/join,
+- Native mutexes, reader/writer locks, condition variables, thread creation/join,
   thread-local keys, once, and common error helpers.
 
 Managed loops run when Python calls `poll()` or awaits a native promise, including
@@ -102,11 +107,11 @@ semaphores, and other unimplemented libuv symbols are not provided. The
 filesystem watcher package above uses its own native backend, not libuv
 filesystem watchers. Addons that import unsupported symbols will fail to load.
 
-The loop and handle storage is only for Pineapple's ABI functions. Do not pass
+The loop and handle storage is only for Pynapil's ABI functions. Do not pass
 it to a separately linked libuv implementation or access its private fields.
 Addons must close their own handles; pending close callbacks and work requests
 are drained at shutdown. No loop is returned by `uv_default_loop()` outside a
-Pineapple native callback.
+Pynapil native callback.
 
 ## Reporting compatibility
 

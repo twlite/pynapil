@@ -24,7 +24,8 @@ __all__ = [
     "undefined",
 ]
 
-_library = ctypes.CDLL(_native.__file__, mode=ctypes.RTLD_GLOBAL)
+if os.name != "nt":
+    _library = ctypes.CDLL(_native.__file__, mode=ctypes.RTLD_GLOBAL)
 _modules = {}
 
 

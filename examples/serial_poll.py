@@ -6,7 +6,7 @@ import time
 import tty
 from pathlib import Path
 
-from pineapple import dlopen, poll
+from pynapil import dlopen, poll
 
 parser = argparse.ArgumentParser(
     description="Poll a Unix pseudoterminal with SerialPort's native addon"

@@ -1,26 +1,35 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
 
 [project]
-name = "pineapple-napi"
-version = "0.1.0"
-description = "Load Node-API native addons in Python."
+name = "pynapil"
+dynamic = ["version"]
+description = "Pynapil (Python Node-API Loader) (pronounced pineapple 🍍)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
-    "Programming Language :: C++",
-    "Operating System :: POSIX",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
 ]
 
 [project.urls]
-Repository = "https://github.com/twlite/pineapple"
+Repository = "https://github.com/twlite/pynapil"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.maturin]
+python-source = "python"
+module-name = "pynapil._native"
+bindings = "pyo3"
+include = [
+    { path = "vendor/**", format = "sdist" },
+    { path = "tests/**", format = "sdist" },
+    { path = "examples/**", format = "sdist" },
+    { path = "docs/**", format = "sdist" },
+    { path = "AGENTS.md", format = "sdist" },
+]
 
 [tool.ruff]
 line-length = 100

@@ -1,7 +1,7 @@
 import threading
 import unittest
 
-from pineapple import AbortController, AbortError, undefined
+from pynapil import AbortController, AbortError, undefined
 
 
 class AbortTests(unittest.TestCase):

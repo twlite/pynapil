@@ -1,17 +1,24 @@
 # Development
 
-Build and install a local copy with a current CPython and C++17 toolchain.
+Build and install a local copy with CPython 3.12 or later, Rust 1.85 or later,
+and LLVM's libclang. Maturin builds the extension and packages it with the
+Python value model.
 
 ```sh
 python -m pip install -e .
 python -X faulthandler -m unittest discover -s tests -v
 ```
 
-If the default C++ compiler recorded by your Python distribution is not
-installed, set `CC` and `CXX` explicitly, for example:
+On Linux, install the distribution's libclang development package and a C
+compiler for the test fixtures. On macOS, use Xcode's clang and SDK. On Windows,
+use LLVM and a Visual Studio developer shell with the Windows SDK. Set
+`LIBCLANG_PATH` if bindgen cannot locate libclang.
+
+Build a wheel locally with:
 
 ```sh
-CC=gcc CXX=g++ python -m pip install -e .
+python -m pip install maturin
+maturin build --release
 ```
 
 The tests compile C fixtures against the vendored headers into a temporary
@@ -20,29 +27,33 @@ Node.js.
 
 ## Native package tests
 
-On Linux x86-64 with glibc, Node's npm command is useful to download the pinned
-native binaries. npm is only used to retrieve the fixtures. Pineapple itself
+On Linux x86-64 with glibc or Windows x64, Node's npm command is useful to download the pinned
+native binaries. npm is only used to retrieve the fixtures. Pynapil itself
 does not need Node.js.
 
 ```sh
-bash scripts/download-test-addons.sh /tmp/pineapple-addons
+bash scripts/download-test-addons.sh /tmp/pynapil-addons
 
-PINEAPPLE_CANVAS_ADDON=/tmp/pineapple-addons/canvas/package/skia.linux-x64-gnu.node \
-PINEAPPLE_XXHASH_ADDON=/tmp/pineapple-addons/xxhash/package/xxhash.linux-x64-gnu.node \
-PINEAPPLE_BCRYPT_ADDON=/tmp/pineapple-addons/bcrypt/package/bcrypt.linux-x64-gnu.node \
-PINEAPPLE_SWC_ADDON=/tmp/pineapple-addons/swc/package/swc.linux-x64-gnu.node \
-PINEAPPLE_SERIALPORT_ADDON=/tmp/pineapple-addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node \
-PINEAPPLE_WATCHER_ADDON=/tmp/pineapple-addons/watcher/package/watcher.node \
-PINEAPPLE_SHARP_ADDON=/tmp/pineapple-addons/sharp/package/lib/sharp-linux-x64-0.35.6.node \
-PINEAPPLE_VECTOR_ADDON=/tmp/pineapple-addons/vectorizer/package/vectorizer.linux-x64-gnu.node \
-LD_LIBRARY_PATH=/tmp/pineapple-addons/vips/package/lib \
+PYNAPIL_CANVAS_ADDON=/tmp/pynapil-addons/canvas/package/skia.linux-x64-gnu.node \
+PYNAPIL_XXHASH_ADDON=/tmp/pynapil-addons/xxhash/package/xxhash.linux-x64-gnu.node \
+PYNAPIL_BCRYPT_ADDON=/tmp/pynapil-addons/bcrypt/package/bcrypt.linux-x64-gnu.node \
+PYNAPIL_SWC_ADDON=/tmp/pynapil-addons/swc/package/swc.linux-x64-gnu.node \
+PYNAPIL_SERIALPORT_ADDON=/tmp/pynapil-addons/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node \
+PYNAPIL_WATCHER_ADDON=/tmp/pynapil-addons/watcher/package/watcher.node \
+PYNAPIL_SHARP_ADDON=/tmp/pynapil-addons/sharp/package/lib/sharp-linux-x64-0.35.6.node \
+PYNAPIL_VECTOR_ADDON=/tmp/pynapil-addons/vectorizer/package/vectorizer.linux-x64-gnu.node \
+LD_LIBRARY_PATH=/tmp/pynapil-addons/vips/package/lib \
 python -X faulthandler -m unittest discover -s tests -p test_packages.py -v
 ```
+
+On Windows, the script selects Windows x64 packages. See the package CI job
+for their environment variables. The fixtures link against a generated import
+library with delay imports from `node.exe` rather than linking Node.js itself.
 
 For a quick manual canvas test:
 
 ```sh
-python examples/canvas.py /tmp/pineapple-addons/canvas/package/skia.linux-x64-gnu.node
+python examples/canvas.py /tmp/pynapil-addons/canvas/package/skia.linux-x64-gnu.node
 ```
 
 ## Native loop tests
@@ -61,8 +72,8 @@ Additional runnable examples are in [examples](../examples/).
 ## Style
 
 ```sh
-clang-format -i native/*.hpp native/*.cpp tests/*.c
-ruff format setup.py src tests examples
+cargo fmt --all
+ruff format python tests examples
 ```
 
 Do not format or otherwise modify the upstream headers under `vendor/node-api` or `vendor/libuv`.

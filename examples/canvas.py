@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from pineapple import dlopen
+from pynapil import dlopen
 
 canvas_mod = dlopen(sys.argv[1])
 canvas = canvas_mod.CanvasElement(640, 360)

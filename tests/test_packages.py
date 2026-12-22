@@ -2,16 +2,17 @@ import asyncio
 import gc
 import json
 import os
-import pty
 import tempfile
 import time
-import tty
 import unittest
 from pathlib import Path
 
-from test_napi import ROOT, compile_addon
+if os.name != "nt":
+    import pty
+    import tty
 
-from pineapple import AbortController, dlopen, poll
+from pynapil import AbortController, dlopen, poll
+from test_napi import ROOT, compile_addon
 
 
 def wait_for(predicate, timeout=5):
@@ -23,9 +24,9 @@ def wait_for(predicate, timeout=5):
 
 
 class PackageTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_CANVAS_ADDON"), "canvas addon not configured")
+    @unittest.skipUnless(os.environ.get("PYNAPIL_CANVAS_ADDON"), "canvas addon not configured")
     def test_canvas(self):
-        addon = dlopen(os.environ["PINEAPPLE_CANVAS_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_CANVAS_ADDON"])
         canvas = addon.CanvasElement(128, 64)
         ctx = canvas.getContext("2d")
         ctx.fillStyle = "#ff0000"
@@ -41,15 +42,15 @@ class PackageTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_XXHASH_ADDON"), "xxhash addon not configured")
+    @unittest.skipUnless(os.environ.get("PYNAPIL_XXHASH_ADDON"), "xxhash addon not configured")
     def test_xxhash(self):
-        addon = dlopen(os.environ["PINEAPPLE_XXHASH_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_XXHASH_ADDON"])
         self.assertEqual(addon.xxh32(b"hello"), 4211111929)
         self.assertEqual(addon.xxh64(b"hello"), 2794345569481354659)
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_BCRYPT_ADDON"), "bcrypt addon not configured")
+    @unittest.skipUnless(os.environ.get("PYNAPIL_BCRYPT_ADDON"), "bcrypt addon not configured")
     def test_bcrypt(self):
-        addon = dlopen(os.environ["PINEAPPLE_BCRYPT_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_BCRYPT_ADDON"])
         hashed = addon.hashSync("hello", 4, None, None, False)
         self.assertTrue(addon.verifySync("hello", hashed))
         self.assertFalse(addon.verifySync("wrong", hashed))
@@ -57,9 +58,9 @@ class PackageTests(unittest.TestCase):
         hashed = addon.hash("hello", 4, None, None, False).result(5)
         self.assertTrue(addon.verifySync("hello", hashed))
 
-    @unittest.skipUnless(os.environ.get("PINEAPPLE_SWC_ADDON"), "SWC addon not configured")
+    @unittest.skipUnless(os.environ.get("PYNAPIL_SWC_ADDON"), "SWC addon not configured")
     def test_swc(self):
-        addon = dlopen(os.environ["PINEAPPLE_SWC_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_SWC_ADDON"])
         options = json.dumps(
             {"jsc": {"parser": {"syntax": "typescript"}, "target": "es2020"}}
         ).encode()
@@ -70,10 +71,11 @@ class PackageTests(unittest.TestCase):
             self.assertIn("export const answer = 42;", job.result(10).code)
 
     @unittest.skipUnless(
-        os.environ.get("PINEAPPLE_SERIALPORT_ADDON"), "SerialPort addon not configured"
+        os.name != "nt" and os.environ.get("PYNAPIL_SERIALPORT_ADDON"),
+        "SerialPort addon not configured",
     )
     def test_serialport(self):
-        addon = dlopen(os.environ["PINEAPPLE_SERIALPORT_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_SERIALPORT_ADDON"])
         master, slave = pty.openpty()
         tty.setraw(slave)
         events = []
@@ -94,11 +96,11 @@ class PackageTests(unittest.TestCase):
             os.close(slave)
 
     @unittest.skipUnless(
-        os.environ.get("PINEAPPLE_WATCHER_ADDON"), "Parcel watcher addon not configured"
+        os.environ.get("PYNAPIL_WATCHER_ADDON"), "Parcel watcher addon not configured"
     )
     def test_watcher(self):
-        addon = dlopen(os.environ["PINEAPPLE_WATCHER_ADDON"])
-        with tempfile.TemporaryDirectory() as directory:
+        addon = dlopen(os.environ["PYNAPIL_WATCHER_ADDON"])
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt") as directory:
             root = Path(directory)
             watched = root / "watched"
             watched.mkdir()
@@ -129,11 +131,9 @@ class PackageTests(unittest.TestCase):
             finally:
                 addon.unsubscribe(str(watched), callback, options).result(5)
 
-    @unittest.skipUnless(
-        os.environ.get("PINEAPPLE_VECTOR_ADDON"), "Vectorizer addon not configured"
-    )
+    @unittest.skipUnless(os.environ.get("PYNAPIL_VECTOR_ADDON"), "Vectorizer addon not configured")
     def test_vectorizer(self):
-        addon = dlopen(os.environ["PINEAPPLE_VECTOR_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_VECTOR_ADDON"])
         data = bytes([255, 0, 0, 255]) * 256
         dimensions = {"width": 16, "height": 16}
         preset = addon.Preset.Poster
@@ -164,12 +164,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual("".join(chunk for chunk, _ in chunks), svg)
         self.assertEqual(chunks[-1][1], 100)
 
-    @unittest.skipUnless(
-        os.environ.get("PINEAPPLE_VECTOR_ADDON"), "Vectorizer addon not configured"
-    )
+    @unittest.skipUnless(os.environ.get("PYNAPIL_VECTOR_ADDON"), "Vectorizer addon not configured")
     def test_vectorizer_abort(self):
-        addon = dlopen(os.environ["PINEAPPLE_VECTOR_ADDON"])
-        with tempfile.TemporaryDirectory() as directory:
+        addon = dlopen(os.environ["PYNAPIL_VECTOR_ADDON"])
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt") as directory:
             gate_path = Path(directory) / "gate.node"
             compile_addon("uv_addon.c", gate_path, [ROOT / "vendor/libuv/include"])
             gate = dlopen(gate_path)
@@ -193,17 +191,17 @@ class PackageTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(
-        os.environ.get("PINEAPPLE_SHARP_ADDON") and os.environ.get("PINEAPPLE_CANVAS_ADDON"),
+        os.environ.get("PYNAPIL_SHARP_ADDON") and os.environ.get("PYNAPIL_CANVAS_ADDON"),
         "sharp and canvas addons not configured",
     )
     def test_sharp(self):
-        canvas_mod = dlopen(os.environ["PINEAPPLE_CANVAS_ADDON"])
+        canvas_mod = dlopen(os.environ["PYNAPIL_CANVAS_ADDON"])
         canvas = canvas_mod.CanvasElement(32, 16)
         ctx = canvas.getContext("2d")
         ctx.fillStyle = "#ff0000"
         ctx.fillRect(0, 0, 32, 16)
         png = bytes(canvas.encodeSync("png"))
-        addon = dlopen(os.environ["PINEAPPLE_SHARP_ADDON"])
+        addon = dlopen(os.environ["PYNAPIL_SHARP_ADDON"])
         options = {
             "input": {
                 "buffer": png,
