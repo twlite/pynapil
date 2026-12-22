@@ -17,7 +17,7 @@ rayon = "1"
 object = { version = "0.36", default-features = false, features = ["read", "std"] }
 libc = "0.2"
 libloading = "0.8"
-pyo3-ffi = { version = "0.27", features = ["extension-module"] }
+pyo3-ffi = { version = "0.30", features = ["extension-module"] }
 
 [build-dependencies]
 bindgen = "0.72"

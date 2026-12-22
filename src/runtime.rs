@@ -1,7 +1,7 @@
 use crate::abi::*;
 use pyo3_ffi::*;
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::{
@@ -92,6 +92,11 @@ pub struct EnvState {
     pub api_version: u32,
     pub cleanup: Vec<(napi_cleanup_hook, usize)>,
     pub async_cleanup: Vec<usize>,
+    pub finalizers: HashMap<usize, Ref>,
+    pub references: HashSet<usize>,
+    pub deferred: HashSet<usize>,
+    pub async_contexts: HashSet<usize>,
+    pub callback_scopes: Vec<usize>,
     pub instance_data: usize,
     pub instance_finalizer: napi_finalize,
     pub instance_hint: usize,
@@ -590,6 +595,18 @@ unsafe extern "C" fn finalizer_call(_: *mut PyObject, capsule: *mut PyObject) ->
     }
     if (*finalizer).active {
         (*finalizer).active = false;
+        let env = (*finalizer).env as napi_env;
+        let address = finalizer as usize;
+        if owner(env) {
+            (*state(env)).finalizers.remove(&address);
+        } else {
+            let environment = env as usize;
+            enqueue(env, move || {
+                (*state(environment as napi_env))
+                    .finalizers
+                    .remove(&address);
+            });
+        }
         run_finalizer(
             (*finalizer).env as napi_env,
             (*finalizer).callback,
@@ -643,6 +660,12 @@ pub unsafe fn attach_finalizer(
     if registration.is_null() {
         return failed(env);
     }
+    if PyObject_SetAttrString(registration.get(), c"atexit".as_ptr(), Py_False()) < 0 {
+        return failed(env);
+    }
+    (*state(env))
+        .finalizers
+        .insert(raw as usize, Ref::borrow(registration.get()));
     if let Some(token) = token {
         *token = registration;
     }
@@ -678,6 +701,7 @@ pub fn enqueue(env: napi_env, run: impl FnOnce() + Send + 'static) {
         .lock()
         .unwrap()
         .push_back((env as usize, Box::new(run)));
+    crate::uv::wake_env(env);
 }
 
 pub unsafe fn drain(env: napi_env, limit: usize) -> usize {
@@ -789,6 +813,11 @@ unsafe extern "C" fn load(_: *mut PyObject, filename: *mut PyObject) -> *mut PyO
             api_version: version as u32,
             cleanup: vec![],
             async_cleanup: vec![],
+            finalizers: HashMap::new(),
+            references: HashSet::new(),
+            deferred: HashSet::new(),
+            async_contexts: HashSet::new(),
+            callback_scopes: Vec::new(),
             instance_data: 0,
             instance_finalizer: None,
             instance_hint: 0,
@@ -798,6 +827,19 @@ unsafe extern "C" fn load(_: *mut PyObject, filename: *mut PyObject) -> *mut PyO
     }))
     .cast::<napi_env__>();
     ENVIRONMENTS.lock().unwrap().push(env as usize);
+    let result = initialize_addon(env, registration);
+    if result.is_null() {
+        let error = Ref::new(PyErr_GetRaisedException());
+        close_environment(env);
+        PyErr_SetRaisedException(error.release());
+    }
+    result
+}
+
+unsafe fn initialize_addon(
+    env: napi_env,
+    registration: unsafe extern "C" fn(napi_env, napi_value) -> napi_value,
+) -> *mut PyObject {
     let _frame = Frame::new(env);
     let exports = make(c"Object", &[]);
     if exports.is_null() {
@@ -842,37 +884,55 @@ unsafe extern "C" fn poll(_: *mut PyObject, arg: *mut PyObject) -> *mut PyObject
     PyLong_FromSize_t(completed)
 }
 
+/// Tears down native state while keeping the environment address and library mapping valid.
+/// Escaped Python functions and external memory can outlive shutdown.
+unsafe fn close_environment(env: napi_env) {
+    if !owner(env) || (*env.cast::<Env>()).closing.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let _frame = Frame::new(env);
+    crate::napi::async_work::begin_shutdown(env);
+    // Hooks must be able to signal workers before teardown waits for them.
+    while let Some((callback, data)) = (*state(env)).cleanup.pop() {
+        if let Some(callback) = callback {
+            callback(data as _);
+        }
+    }
+    crate::napi::async_work::shutdown(env);
+    drain(env, usize::MAX);
+    if !PyErr_Occurred().is_null() {
+        PyErr_WriteUnraisable(Py_None());
+    }
+    let finalizers = std::mem::take(&mut (*state(env)).finalizers);
+    for registration in finalizers.into_values() {
+        if call(registration.get(), &[]).is_null() {
+            PyErr_WriteUnraisable(registration.get());
+        }
+    }
+    crate::napi::lifecycle::clear_references(env);
+    crate::napi::async_work::clear_deferred(env);
+    crate::napi::async_work::clear_work(env);
+    crate::napi::async_work::clear_contexts(env);
+    drain(env, usize::MAX);
+    crate::uv::close_uv(env);
+    if let Some(callback) = (*state(env)).instance_finalizer.take() {
+        callback(
+            env,
+            (*state(env)).instance_data as _,
+            (*state(env)).instance_hint as _,
+        );
+    }
+    if raise_pending(env) {
+        PyErr_WriteUnraisable(Py_None());
+    }
+    (*state(env)).global = Ref::default();
+}
+
 unsafe extern "C" fn shutdown(_: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
     SHUTTING_DOWN.store(true, Ordering::Release);
     let loaded = ENVIRONMENTS.lock().unwrap().clone();
     for address in loaded.into_iter().rev() {
-        let env = address as napi_env;
-        if !owner(env) || (*env.cast::<Env>()).closing.swap(true, Ordering::AcqRel) {
-            continue;
-        }
-        let _frame = Frame::new(env);
-        crate::napi::async_work::shutdown(env);
-        drain(env, usize::MAX);
-        if !PyErr_Occurred().is_null() {
-            PyErr_WriteUnraisable(Py_None());
-        }
-        while let Some((callback, data)) = (*state(env)).cleanup.pop() {
-            if let Some(callback) = callback {
-                callback(data as _);
-            }
-        }
-        crate::uv::close_uv(env);
-        if let Some(callback) = (*state(env)).instance_finalizer.take() {
-            callback(
-                env,
-                (*state(env)).instance_data as _,
-                (*state(env)).instance_hint as _,
-            );
-        }
-        if raise_pending(env) {
-            PyErr_WriteUnraisable(Py_None());
-        }
-        (*state(env)).global = Ref::default();
+        close_environment(address as napi_env);
     }
     Py_NewRef(Py_None())
 }

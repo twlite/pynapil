@@ -314,6 +314,17 @@ pub unsafe extern "C" fn napi_get_uv_event_loop(
     status(env, napi_ok)
 }
 
+/// Wakes embedded GUI loops as well as blocking uv_run when Node-API work arrives.
+/// This uses registry data only and is safe to call from native workers.
+pub fn wake_env(env: napi_env) {
+    let registry = REGISTRY.lock().unwrap();
+    for (&address, loop_) in &registry.loops {
+        if loop_.env == env as usize {
+            registry.wake(address);
+        }
+    }
+}
+
 /// Pumps the environment's native loop from the Python owner thread.
 ///
 /// # Safety

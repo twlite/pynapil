@@ -1,7 +1,6 @@
 import json
 import os
 import platform
-import sys
 import time
 
 from pynapil import dlopen, find_binding, poll
@@ -13,14 +12,16 @@ mod = dlopen(binding)
 
 app = mod.Application()
 
-window = app.createBrowserWindow({
-    "title": "Pynapil Desktop",
-    "width": 1000,
-    "height": 700,
-    "visible": True,
-    "resizable": True,
-    "logical": True,
-})
+window = app.createBrowserWindow(
+    {
+        "title": "Pynapil Desktop",
+        "width": 1000,
+        "height": 700,
+        "visible": True,
+        "resizable": True,
+        "logical": True,
+    }
+)
 
 webview = window.createWebview()
 
@@ -179,9 +180,8 @@ def update():
         "uptime": f"{time.monotonic() - started:.1f}s",
     }
 
-    webview.evaluateScript(
-        f"window.updateStats?.({json.dumps(stats)})"
-    )
+    webview.evaluateScript(f"window.updateStats?.({json.dumps(stats)})")
+
 
 event_loop_class = mod["_NodeEventLoop"]
 
@@ -193,7 +193,7 @@ running = True
 def on_prepare(timeout):
     global running
 
-    running = app.pumpEvents(timeout)
+    running = app.pumpEvents(min(timeout, 16))
 
 
 integration = event_loop_class(on_prepare, True)
@@ -202,11 +202,12 @@ try:
     while running:
         poll()
 
-        if window.isDisposed():
-            break
+        if running and not window.isDisposed():
+            update()
 
-        update()
+        time.sleep(0.001)
 
 finally:
     integration.close()
     app.exit()
+    poll()

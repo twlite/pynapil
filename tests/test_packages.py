@@ -101,14 +101,24 @@ class PackageTests(unittest.TestCase):
     def test_watcher(self):
         addon = dlopen(os.environ["PYNAPIL_WATCHER_ADDON"])
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt") as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             watched = root / "watched"
             watched.mkdir()
             snapshot = root / "snapshot"
             options = {}
             addon.writeSnapshot(str(watched), str(snapshot), options).result(5)
             (watched / "first.txt").write_text("first")
-            events = addon.getEventsSince(str(watched), str(snapshot), options).result(5)
+            events = []
+
+            def snapshot_has_event():
+                nonlocal events
+                events = addon.getEventsSince(str(watched), str(snapshot), options).result(5)
+                return ("create", str(watched / "first.txt")) in [
+                    (item.type, item.path) for item in events
+                ]
+
+            # FSEvents delivers changes asynchronously, including snapshot queries.
+            self.assertTrue(wait_for(snapshot_has_event))
             self.assertIn(
                 ("create", str(watched / "first.txt")), [(item.type, item.path) for item in events]
             )

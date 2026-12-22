@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -177,6 +178,17 @@ class NativeTests(unittest.TestCase):
         gc.collect()
         self.assertEqual(self.addon.finalizedCount(), before + 1)
 
+    def test_external_buffer_finalization_from_another_thread(self):
+        before = self.addon.finalizedCount()
+        holder = [self.addon.externalBuffer()]
+        thread = threading.Thread(target=holder.clear)
+        thread.start()
+        thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(self.addon.finalizedCount(), before)
+        poll()
+        self.assertEqual(self.addon.finalizedCount(), before + 1)
+
     def test_async_work_and_threadsafe_callback(self):
         called = []
         promise = self.addon.asynchronous(lambda: called.append(1))
@@ -225,7 +237,10 @@ class LibuvTests(unittest.TestCase):
     def test_fd_readiness(self):
         self.assertEqual(self.addon.pipePoll().result(5), 42)
 
-    @unittest.skipUnless(sys.platform.startswith(("darwin", "linux", "freebsd", "openbsd", "netbsd", "dragonfly")), "pollable Unix backend")
+    @unittest.skipUnless(
+        sys.platform.startswith(("darwin", "linux", "freebsd", "openbsd", "netbsd", "dragonfly")),
+        "pollable Unix backend",
+    )
     def test_backend_fd(self):
         self.assertTrue(self.addon.backendFd())
 

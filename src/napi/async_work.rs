@@ -68,8 +68,30 @@ impl Drop for Context {
 }
 
 struct Deferred {
-    env: napi_env,
     promise: Ref,
+}
+
+/// Rejects outstanding promises and releases their environment-owned references.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn clear_deferred(env: napi_env) {
+    for address in std::mem::take(&mut (*state(env)).deferred) {
+        let deferred = Box::from_raw(address as *mut Deferred);
+        let error = call(
+            PyExc_RuntimeError,
+            &[text(c"Addon environment has shut down").get()],
+        );
+        if method(
+            deferred.promise.get(),
+            c"_settle",
+            &[Py_True(), error.get()],
+        )
+        .is_null()
+        {
+            PyErr_WriteUnraisable(deferred.promise.get());
+        }
+    }
 }
 
 export!(
@@ -85,12 +107,13 @@ export!(
             return failed(env);
         }
         let handle = Box::new(Deferred {
-            env,
             promise: Ref::borrow(value.get()),
         });
         let ret = save(env, promise, value);
         if ret == napi_ok {
-            *deferred = Box::into_raw(handle).cast();
+            let address = Box::into_raw(handle);
+            (*state(env)).deferred.insert(address as usize);
+            *deferred = address.cast();
         }
         ret
     }
@@ -104,7 +127,7 @@ unsafe fn settle(
 ) -> napi_status {
     value!(env, value, resolution);
     let deferred = deferred.cast::<Deferred>();
-    require!(env, !deferred.is_null() && (*deferred).env == env);
+    require!(env, (*state(env)).deferred.contains(&(deferred as usize)));
     let answer = method(
         (*deferred).promise.get(),
         c"_settle",
@@ -113,6 +136,7 @@ unsafe fn settle(
     if answer.is_null() {
         return failed(env);
     }
+    (*state(env)).deferred.remove(&(deferred as usize));
     drop(Box::from_raw(deferred));
     status(env, napi_ok)
 }
@@ -147,14 +171,12 @@ export!(
 );
 
 struct AsyncContext {
-    env: napi_env,
     _resource: Ref,
     _name: Ref,
     python: Ref,
 }
 
 struct CallbackScope {
-    env: napi_env,
     python: Ref,
 }
 
@@ -177,13 +199,13 @@ export!(
         if name.is_null() || resource.is_null() || python.is_null() {
             return failed(env);
         }
-        *result = Box::into_raw(Box::new(AsyncContext {
-            env,
+        let context = Box::into_raw(Box::new(AsyncContext {
             _resource: resource,
             _name: name,
             python,
-        }))
-        .cast();
+        }));
+        (*state(env)).async_contexts.insert(context as usize);
+        *result = context.cast();
         status(env, napi_ok)
     }
 );
@@ -192,7 +214,11 @@ export!(
     fn napi_async_destroy(env: napi_env, context: napi_async_context) -> napi_status {
         enter!(env);
         let context = context.cast::<AsyncContext>();
-        require!(env, !context.is_null() && (*context).env == env);
+        require!(
+            env,
+            (*state(env)).async_contexts.contains(&(context as usize))
+        );
+        (*state(env)).async_contexts.remove(&(context as usize));
         drop(Box::from_raw(context));
         status(env, napi_ok)
     }
@@ -210,7 +236,10 @@ export!(
     ) -> napi_status {
         enter!(env);
         let context = context.cast::<AsyncContext>();
-        require!(env, context.is_null() || (*context).env == env);
+        require!(
+            env,
+            context.is_null() || (*state(env)).async_contexts.contains(&(context as usize))
+        );
         let _context = if context.is_null() {
             None
         } else {
@@ -235,13 +264,15 @@ export!(
         let context = context.cast::<AsyncContext>();
         require!(
             env,
-            !result.is_null() && !context.is_null() && (*context).env == env
+            !result.is_null() && (*state(env)).async_contexts.contains(&(context as usize))
         );
         let python = Ref::new(PyContext_Copy((*context).python.get()));
         if python.is_null() || PyContext_Enter(python.get()) < 0 {
             return failed(env);
         }
-        *result = Box::into_raw(Box::new(CallbackScope { env, python })).cast();
+        let scope = Box::into_raw(Box::new(CallbackScope { python }));
+        (*state(env)).callback_scopes.push(scope as usize);
+        *result = scope.cast();
         status(env, napi_ok)
     }
 );
@@ -250,10 +281,13 @@ export!(
     fn napi_close_callback_scope(env: napi_env, scope: napi_callback_scope) -> napi_status {
         enter!(env);
         let scope = scope.cast::<CallbackScope>();
-        require!(env, !scope.is_null() && (*scope).env == env);
+        if (*state(env)).callback_scopes.last() != Some(&(scope as usize)) {
+            return status(env, napi_callback_scope_mismatch);
+        }
         if PyContext_Exit((*scope).python.get()) < 0 {
             return failed(env);
         }
+        (*state(env)).callback_scopes.pop();
         drop(Box::from_raw(scope));
         status(env, napi_ok)
     }
@@ -278,7 +312,6 @@ struct Work {
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 static WORKS: LazyLock<Mutex<HashMap<usize, Arc<Work>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static WORK_CHANGED: Condvar = Condvar::new();
 fn work(handle: napi_async_work) -> Option<Arc<Work>> {
     WORKS.lock().unwrap().get(&(handle as usize)).cloned()
 }
@@ -339,6 +372,7 @@ export!(
 
 export!(
     fn napi_queue_async_work(env: napi_env, handle: napi_async_work) -> napi_status {
+        require!(env, owner(env));
         let Some(work) = work(handle).filter(|work| work.env == env as usize) else {
             return status(env, napi_invalid_arg);
         };
@@ -375,7 +409,6 @@ export!(
                     work.data as _,
                 );
             });
-            WORK_CHANGED.notify_all();
         });
         status(env, napi_ok)
     }
@@ -383,6 +416,7 @@ export!(
 
 export!(
     fn napi_cancel_async_work(env: napi_env, handle: napi_async_work) -> napi_status {
+        require!(env, owner(env));
         let Some(work) = work(handle).filter(|work| work.env == env as usize) else {
             return status(env, napi_invalid_arg);
         };
@@ -691,7 +725,11 @@ export!(
     }
 );
 
-pub unsafe fn shutdown(env: napi_env) {
+/// Aborts thread-safe functions and wakes blocked producers before cleanup hooks run.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn begin_shutdown(env: napi_env) {
     let functions: Vec<_> = FUNCTIONS
         .lock()
         .unwrap()
@@ -706,26 +744,43 @@ pub unsafe fn shutdown(env: napi_env) {
         function.space.notify_all();
         finish(&function, &mut state);
     }
-    without_gil(|| {
-        let mut works = WORKS.lock().unwrap();
-        for work in works.values().filter(|w| w.env == env as usize) {
-            let _ =
-                work.state
-                    .compare_exchange(QUEUED, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
-        }
-        while works.values().any(|w| {
-            w.env == env as usize
-                && [QUEUED, RUNNING, CANCELLED].contains(&w.state.load(Ordering::Acquire))
-        }) {
-            works = WORK_CHANGED.wait(works).unwrap();
-        }
-    });
+}
+
+/// Runs asynchronous cleanup and waits for native workers while pumping both queues.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn shutdown(env: napi_env) {
     let hooks = std::mem::take(&mut (*state(env)).async_cleanup);
     for handle in hooks.iter().rev() {
         let ptr = *handle as *mut AsyncCleanup;
         if !(*ptr).removed.load(Ordering::Acquire) {
             (*ptr).hook.unwrap()(ptr.cast(), (*ptr).data as _);
         }
+    }
+    {
+        let works = WORKS.lock().unwrap();
+        for work in works.values().filter(|w| w.env == env as usize) {
+            let _ =
+                work.state
+                    .compare_exchange(QUEUED, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
+        }
+    }
+    loop {
+        let pending = WORKS.lock().unwrap().values().any(|work| {
+            work.env == env as usize
+                && [QUEUED, RUNNING, CANCELLED].contains(&work.state.load(Ordering::Acquire))
+        });
+        // Completions and cleanup hooks can depend on each other across both queues.
+        crate::uv::poll_uv(env);
+        drain(env, 256);
+        if !PyErr_Occurred().is_null() {
+            PyErr_WriteUnraisable(Py_None());
+        }
+        if !pending {
+            break;
+        }
+        without_gil(|| thread::sleep(Duration::from_millis(1)));
     }
     while hooks.iter().any(|handle| {
         !(*(*handle as *mut AsyncCleanup))
@@ -741,5 +796,40 @@ pub unsafe fn shutdown(env: napi_env) {
     }
     for handle in hooks {
         drop(Box::from_raw(handle as *mut AsyncCleanup));
+    }
+}
+
+/// Releases contexts for requests the addon never queued or deleted.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn clear_work(env: napi_env) {
+    let abandoned: Vec<_> = {
+        let mut works = WORKS.lock().unwrap();
+        let ids: Vec<_> = works
+            .values()
+            .filter(|work| work.env == env as usize)
+            .map(|work| work.id)
+            .collect();
+        ids.into_iter().filter_map(|id| works.remove(&id)).collect()
+    };
+    for work in abandoned {
+        Py_XDECREF(work.python.swap(0, Ordering::AcqRel) as *mut PyObject);
+    }
+}
+
+/// Releases async contexts retained by addons until environment teardown.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn clear_contexts(env: napi_env) {
+    while let Some(address) = (*state(env)).callback_scopes.pop() {
+        let scope = Box::from_raw(address as *mut CallbackScope);
+        if PyContext_Exit(scope.python.get()) < 0 {
+            PyErr_WriteUnraisable(Py_None());
+        }
+    }
+    for address in std::mem::take(&mut (*state(env)).async_contexts) {
+        drop(Box::from_raw(address as *mut AsyncContext));
     }
 }

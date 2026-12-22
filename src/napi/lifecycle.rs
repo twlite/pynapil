@@ -83,25 +83,32 @@ export!(
 
 /// Tracks strong and weak Python references for a Node-API reference.
 struct Reference {
-    env: napi_env,
     strong: Ref,
     weak: Ref,
     count: u32,
 }
 
-unsafe fn reference_value(reference: *const Reference) -> *mut PyObject {
+/// Releases persistent references still owned by a closing environment.
+///
+/// # Safety
+/// The environment must be live, on its owner thread, with the GIL held.
+pub unsafe fn clear_references(env: napi_env) {
+    let references = std::mem::take(&mut (*state(env)).references);
+    for address in references {
+        drop(Box::from_raw(address as *mut Reference));
+    }
+}
+
+unsafe fn reference_value(reference: *const Reference) -> Ref {
     if !(*reference).strong.is_null() {
-        return (*reference).strong.get();
+        return Ref::borrow((*reference).strong.get());
     }
     if (*reference).weak.is_null() {
-        return null_mut();
+        return Ref::default();
     }
-    let value = PyWeakref_GetObject((*reference).weak.get());
-    if value == Py_None() {
-        null_mut()
-    } else {
-        value
-    }
+    let mut object = null_mut();
+    pyo3_ffi::compat::PyWeakref_GetRef((*reference).weak.get(), &mut object);
+    Ref::new(object)
 }
 
 export!(
@@ -125,13 +132,13 @@ export!(
         } else {
             Ref::default()
         };
-        *result = Box::into_raw(Box::new(Reference {
-            env,
+        let reference = Box::into_raw(Box::new(Reference {
             strong,
             weak,
             count,
-        }))
-        .cast();
+        }));
+        (*state(env)).references.insert(reference as usize);
+        *result = reference.cast();
         status(env, napi_ok)
     }
 );
@@ -141,8 +148,9 @@ export!(
         let reference = reference.cast::<Reference>();
         require!(
             env,
-            owner(env) && !reference.is_null() && (*reference).env == env
+            owner(env) && (*state(env)).references.contains(&(reference as usize))
         );
+        (*state(env)).references.remove(&(reference as usize));
         drop(Box::from_raw(reference));
         status(env, napi_ok)
     }
@@ -154,14 +162,15 @@ export!(
         let reference = reference.cast::<Reference>();
         require!(
             env,
-            !reference.is_null() && (*reference).env == env && (*reference).count != u32::MAX
+            (*state(env)).references.contains(&(reference as usize))
+                && (*reference).count != u32::MAX
         );
         if (*reference).count == 0 {
             let value = reference_value(reference);
             if value.is_null() {
                 return status(env, napi_generic_failure);
             }
-            (*reference).strong = Ref::borrow(value);
+            (*reference).strong = value;
         }
         (*reference).count += 1;
         if !result.is_null() {
@@ -177,15 +186,20 @@ export!(
         let reference = reference.cast::<Reference>();
         require!(
             env,
-            !reference.is_null() && (*reference).env == env && (*reference).count > 0
+            (*state(env)).references.contains(&(reference as usize)) && (*reference).count > 0
         );
         (*reference).count -= 1;
-        if (*reference).count == 0 {
-            (*reference).strong = Ref::default();
-        }
+        let count = (*reference).count;
+        let released = if count == 0 {
+            std::mem::take(&mut (*reference).strong)
+        } else {
+            Ref::default()
+        };
         if !result.is_null() {
-            *result = (*reference).count;
+            *result = count;
         }
+        // Releasing the last strong reference can run a finalizer that deletes this napi_ref.
+        drop(released);
         status(env, napi_ok)
     }
 );
@@ -200,9 +214,10 @@ export!(
         let reference = reference.cast::<Reference>();
         require!(
             env,
-            !reference.is_null() && (*reference).env == env && !result.is_null()
+            (*state(env)).references.contains(&(reference as usize)) && !result.is_null()
         );
-        *result = hold(env, reference_value(reference));
+        let value = reference_value(reference);
+        *result = hold(env, value.get());
         status(env, napi_ok)
     }
 );
@@ -308,6 +323,9 @@ export!(
         {
             return failed(env);
         }
+        (*state(env))
+            .finalizers
+            .retain(|_, registration| registration.get() != (*wrapped).finalizer.get());
         *result = (*wrapped).data;
         if PyObject_DelAttrString(receiver, c"_napi_wrap".as_ptr()) < 0 {
             return failed(env);

@@ -3,7 +3,11 @@
 import atexit
 import ctypes
 import os
+import sysconfig
 from pathlib import Path
+
+if sysconfig.get_config_var("Py_GIL_DISABLED"):
+    raise ImportError("Pynapil requires a CPython build with the GIL enabled")
 
 from . import _model, _native
 from ._abort import AbortController, AbortError, AbortSignal

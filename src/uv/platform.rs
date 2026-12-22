@@ -275,7 +275,7 @@ mod unix {
 
     export!(
         fn uv_cond_timedwait(cond: *mut uv_cond_t, mutex: *mut uv_mutex_t, timeout: u64) -> i32 {
-            let mut time = libc::timespec {
+            let time = libc::timespec {
                 tv_sec: (timeout / 1_000_000_000) as _,
                 tv_nsec: (timeout % 1_000_000_000) as _,
             };
@@ -291,6 +291,7 @@ mod unix {
                 if libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) < 0 {
                     return -errno();
                 }
+                let mut time = time;
                 time.tv_sec += now.tv_sec;
                 time.tv_nsec += now.tv_nsec;
                 if time.tv_nsec >= 1_000_000_000 {
