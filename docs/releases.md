@@ -40,6 +40,12 @@ repairs Linux wheels. macOS uses delocate; Windows uses delvewheel. Build tools
 and vendored headers are not runtime dependencies. Native addons can have their
 own system library requirements, such as libvips or platform webview libraries.
 
+Build jobs cache pip downloads and Rust dependencies. Native macOS and Windows
+build caches separate targets and Python versions. Linux manylinux builds use
+Maturin's container-aware sccache support. The sdist rebuild uses a persistent
+Cargo target directory so its dependency artifacts can be cached. Distribution
+artifacts and verification results are not reused as build caches.
+
 Every wheel is installed in a fresh virtual environment on its matching runner
 and Python version. The fixture suite runs against the installed package.
 Package integration runs once per release on Linux x86_64, Windows x86_64, and

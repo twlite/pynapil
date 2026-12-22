@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: python -m pip install packaging
       - run: python scripts/check_dist.py
 
@@ -48,7 +50,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        if: runner.os != 'Linux'
+        with:
+          key: release-${{ matrix.platform.target }}-py${{ matrix.python }}
       - name: Configure LLVM (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -64,6 +72,7 @@ jobs:
         with:
           target: ${{ matrix.platform.target }}
           manylinux: '2_28'
+          sccache: ${{ runner.os == 'Linux' }}
           args: --release --locked --strip --out dist -i ${{ runner.os == 'Linux' && format('python{0}', matrix.python) || 'python' }}
           before-script-linux: dnf install -y clang clang-devel
       - name: Audit macOS dependencies
@@ -93,6 +102,8 @@ jobs:
 
   sdist:
     needs: metadata
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/sdist
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -102,7 +113,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-sdist-${{ runner.os }}-${{ runner.arch }}-py3.12
       - run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
       - run: python -m pip install 'maturin>=1.8,<2'
       - run: maturin sdist --out dist
@@ -143,6 +159,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - uses: actions/download-artifact@v8
@@ -183,6 +201,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: actions/download-artifact@v8
         with:
           pattern: wheels-*

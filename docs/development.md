@@ -43,6 +43,11 @@ Changes limited to `docs/` and Markdown files skip regular CI. Accompanying
 code, test, packaging, or workflow changes still trigger it. Required status
 checks must account for documentation-only workflows being skipped.
 
+Regular CI caches pip downloads and Cargo dependencies and build artifacts.
+Rust cache keys separate runner OS, architecture, and Python version, and also
+include the Rust compiler and Cargo manifests. Cache restores do not skip
+formatting, linting, builds, or tests.
+
 Release validation covers every distributed wheel on its matching platform and
 Python version. The smaller regular CI matrix does not change release checks.
 See [release instructions](releases.md) for the full matrix.
