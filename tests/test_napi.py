@@ -103,6 +103,25 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(self.addon.version(), 10)
         self.assertEqual(self.addon.callPython(lambda x: self.addon.add(x, 2), 40), 42)
 
+    @unittest.skipUnless(os.name == "nt", "Windows nested DLL import resolution")
+    def test_nested_addon_loading(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            outer = Path(directory) / "outer.node"
+            inner = Path(directory) / "inner.node"
+            compile_addon("nested_addon.c", outer)
+            compile_addon("addon.c", inner)
+
+            executable = ctypes.WinDLL(None)
+            with self.assertRaises(AttributeError):
+                _ = executable.napi_create_function
+            nested = dlopen(outer).loadNested(str(inner))
+
+            self.assertEqual(nested.add(20, 22), 42)
+            gc.collect()
+            self.assertEqual(nested.add(40, 2), 42)
+            with self.assertRaises(AttributeError):
+                _ = executable.napi_create_function
+
     def test_values(self):
         self.assertIs(self.addon.echo(undefined), undefined)
         self.assertIsNone(self.addon.echo(None))

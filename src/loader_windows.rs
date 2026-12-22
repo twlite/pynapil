@@ -1,13 +1,17 @@
 use libloading::{Library, os::windows::Library as WindowsLibrary};
-use std::ffi::{CStr, c_void};
+use std::collections::HashSet;
+use std::ffi::{CStr, OsString, c_void};
+use std::os::windows::ffi::OsStringExt;
 use std::path::Path;
 use std::ptr::{null, null_mut};
+use std::sync::{LazyLock, Mutex};
 use windows_sys::Win32::{
-    Foundation::{FARPROC, HMODULE},
+    Foundation::{ERROR_BAD_EXE_FORMAT, FARPROC, HMODULE, SetLastError},
     System::{
         LibraryLoader::{
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            GetModuleHandleExW, GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN,
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW, GetModuleHandleExW,
+            GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
         },
         Memory::{PAGE_READWRITE, VirtualProtect},
@@ -27,14 +31,61 @@ unsafe fn host_module() -> HMODULE {
 // The hook is installed only in the loaded addon's import table. Python's
 // executable and every other DLL retain their original symbol resolution.
 unsafe extern "system" fn resolve(module: HMODULE, symbol: *const u8) -> FARPROC {
-    if module == GetModuleHandleW(null()) && symbol as usize > u16::MAX as usize {
+    if symbol as usize > u16::MAX as usize {
         let name = CStr::from_ptr(symbol.cast()).to_bytes();
-        if name.starts_with(b"napi_") || name.starts_with(b"node_api_") || name.starts_with(b"uv_")
+        if name == b"napi_register_module_v1" && GetProcAddress(module, symbol).is_some() {
+            if patch_nested_addon(module).is_err() {
+                SetLastError(ERROR_BAD_EXE_FORMAT);
+                return None;
+            }
+        }
+        if module == GetModuleHandleW(null())
+            && (name.starts_with(b"napi_")
+                || name.starts_with(b"node_api_")
+                || name.starts_with(b"uv_"))
         {
             return GetProcAddress(host_module(), symbol);
         }
     }
     GetProcAddress(module, symbol)
+}
+
+static NESTED_ADDONS: LazyLock<Mutex<HashSet<usize>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Redirects a nested addon's imports before its caller invokes the registration export.
+/// Only images exporting the Node-API initializer reach this path. Pinning keeps
+/// native functions valid even when the outer addon releases its library handle.
+///
+/// # Safety
+/// The module must remain mapped and export a Node-API registration function.
+unsafe fn patch_nested_addon(module: HMODULE) -> Result<(), String> {
+    let mut patched = NESTED_ADDONS.lock().unwrap();
+    if patched.contains(&(module as usize)) {
+        return Ok(());
+    }
+    let mut filename = vec![0u16; 32768];
+    let length = GetModuleFileNameW(module, filename.as_mut_ptr(), filename.len() as u32) as usize;
+    if length == 0 || length >= filename.len() {
+        return Err("Cannot resolve the nested addon path".into());
+    }
+    let filename = OsString::from_wide(&filename[..length]);
+    let file = std::fs::read(filename).map_err(|err| err.to_string())?;
+    let image = Image::new(module, &file)?;
+    image.patch_imports()?;
+    image.patch_delay_imports()?;
+
+    let mut retained = null_mut();
+    if GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+        module.cast(),
+        &mut retained,
+    ) == 0
+    {
+        return Err("Cannot retain the nested addon library".into());
+    }
+    patched.insert(module as usize);
+    Ok(())
 }
 
 struct Image {
