@@ -119,6 +119,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-sdist-${{ runner.os }}-${{ runner.arch }}-py3.12
+          workspaces: . -> target/sdist
       - run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
       - run: python -m pip install 'maturin>=1.8,<2'
       - run: maturin sdist --out dist

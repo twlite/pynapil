@@ -53,6 +53,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ci-${{ matrix.os }}-${{ runner.arch }}-py${{ matrix.python }}
+          cache-on-failure: true
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: Install LLVM (Linux)
