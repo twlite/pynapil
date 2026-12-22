@@ -44,7 +44,7 @@ def compile_addon(source, filename, include_dirs=()):
         exports = sorted(name for name in header_symbols(True) if hasattr(library, name))
         definition = filename.with_suffix(".def")
         definition.write_text("LIBRARY node.exe\nEXPORTS\n" + "\n".join(exports) + "\n")
-        imports = filename.with_suffix(".lib")
+        imports = filename.with_suffix(".imports.lib")
         machine = {"AMD64": "X64", "ARM64": "ARM64", "x86": "X86"}[platform.machine()]
         subprocess.run(
             ["lib", "/NOLOGO", f"/DEF:{definition}", f"/MACHINE:{machine}", f"/OUT:{imports}"],
