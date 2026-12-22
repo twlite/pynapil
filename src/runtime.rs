@@ -888,9 +888,10 @@ macro_rules! method_def {
     };
 }
 
-static mut METHODS: [PyMethodDef; 8] = [
+static mut METHODS: [PyMethodDef; 9] = [
     method_def!("load", load, METH_O),
     method_def!("find_binding", find_binding, METH_VARARGS),
+    method_def!("resolve_package", resolve_package, METH_VARARGS),
     method_def!("buffer", buffer, METH_O),
     method_def!("invoke", invoke, METH_VARARGS),
     method_def!("poll", poll, METH_O),
@@ -899,7 +900,7 @@ static mut METHODS: [PyMethodDef; 8] = [
     unsafe { std::mem::zeroed() },
 ];
 use crate::napi::memory::python_buffer as buffer;
-use crate::resolver::find_binding;
+use crate::resolver::{find_binding, resolve_package};
 static mut MODULE: PyModuleDef = PyModuleDef {
     m_base: PyModuleDef_HEAD_INIT,
     m_name: c"_native".as_ptr(),

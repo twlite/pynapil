@@ -22,6 +22,7 @@ __all__ = [
     "dlopen",
     "find_binding",
     "poll",
+    "require",
     "undefined",
 ]
 
@@ -69,5 +70,7 @@ def poll(limit: int = 256) -> int:
     completed = _native.poll(limit)
     return completed + _model._drain_microtasks(limit - completed)
 
+
+from ._require import require
 
 atexit.register(_native.shutdown)

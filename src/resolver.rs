@@ -295,3 +295,31 @@ pub unsafe extern "C" fn find_binding(_: *mut PyObject, args: *mut PyObject) -> 
         }
     }
 }
+
+/// Resolve a package directory for the Python module loader.
+pub unsafe extern "C" fn resolve_package(_: *mut PyObject, args: *mut PyObject) -> *mut PyObject {
+    if PyTuple_Size(args) != 2 {
+        PyErr_SetString(PyExc_TypeError, c"Expected module and cwd".as_ptr());
+        return null_mut();
+    }
+    let Some(module) = string(PyTuple_GetItem(args, 0)) else {
+        return null_mut();
+    };
+    let Some(cwd) = string(PyTuple_GetItem(args, 1)) else {
+        return null_mut();
+    };
+    if !valid_module(&module) {
+        PyErr_SetString(PyExc_ValueError, c"Invalid npm package name".as_ptr());
+        return null_mut();
+    }
+    match package(&module, Path::new(&cwd)) {
+        Some(path) => {
+            let path = path.to_string_lossy();
+            PyUnicode_FromStringAndSize(path.as_ptr().cast(), path.len() as _)
+        }
+        None => {
+            PyErr_SetString(PyExc_ModuleNotFoundError, c"Cannot resolve npm package".as_ptr());
+            null_mut()
+        }
+    }
+}

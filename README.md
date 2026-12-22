@@ -119,3 +119,36 @@ select a named binary. The resolver searches installed npm, pnpm and Yarn
 node_modules packages without executing JavaScript or downloading anything.
 Yarn Plug'n'Play is not supported. Missing or ambiguous bindings raise an
 exception. The native exports may differ from the package's JavaScript API.
+
+## Python entry points in npm packages
+
+Packages can opt into Python support using a Pynapil-specific manifest field:
+
+```json
+{
+  "name": "@example/image",
+  "python": {
+    "main": "./python/__init__.py",
+    "exports": {
+      "./filters": "./python/filters.py"
+    }
+  }
+}
+```
+
+```python
+from pynapil import require
+
+image = require("@example/image")
+filters = require("@example/image/filters")
+```
+
+Install the npm package with your usual package manager. Pass `cwd` to
+resolve from another project. Python entry points must be package-relative
+.py files. Relative Python imports are supported, and entry points are
+cached by canonical path. Without a Python root entry point, require falls
+back to native binding discovery. Unlisted subpaths are rejected.
+
+This convention does not execute JavaScript or install Python dependencies.
+Only require trusted packages: Python wrappers and native addons execute
+with the current process privileges.
