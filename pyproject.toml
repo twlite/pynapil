@@ -9,9 +9,22 @@ description = "Pynapil (Python Node-API Loader) (pronounced pineapple 🍍)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.txt",
+    "vendor/node-api/LICENSE",
+    "vendor/libuv/LICENSE",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
 ]
@@ -24,6 +37,7 @@ python-source = "python"
 module-name = "pynapil._native"
 bindings = "pyo3"
 include = [
+    { path = "scripts/*.py", format = "sdist" },
     { path = "vendor/**", format = "sdist" },
     { path = "tests/**", format = "sdist" },
     { path = "examples/**", format = "sdist" },

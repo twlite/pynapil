@@ -1,0 +1,232 @@
+name: Release distributions
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install packaging
+      - run: python scripts/check_dist.py
+
+  wheels:
+    needs: metadata
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14', '3.15']
+        platform:
+          - {runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: windows-2025, target: x86_64-pc-windows-msvc}
+    runs-on: ${{ matrix.platform.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Configure LLVM (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-isysroot $(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Configure LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          "C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.platform.target }}
+          manylinux: '2_28'
+          args: --release --locked --strip --out dist -i ${{ runner.os == 'Linux' && format('python{0}', matrix.python) || 'python' }}
+          before-script-linux: dnf install -y clang clang-devel
+      - name: Audit macOS dependencies
+        if: runner.os == 'macOS'
+        run: |
+          python -m pip install delocate
+          delocate-listdeps dist/*.whl
+          delocate-wheel --require-archs $(uname -m) -v -w repaired dist/*.whl
+          mv repaired/*.whl dist/
+      - name: Audit Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install delvewheel
+          Get-ChildItem dist/*.whl | ForEach-Object {
+            python -m delvewheel show $_.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            python -m delvewheel repair --wheel-dir repaired $_.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Move-Item -Force repaired/*.whl dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheels-${{ matrix.platform.target }}-${{ matrix.python }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
+      - run: python -m pip install 'maturin>=1.8,<2'
+      - run: maturin sdist --out dist
+      - name: Build and test from sdist
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps --wheel-dir rebuilt dist/*.tar.gz
+          python -m venv "$RUNNER_TEMP/sdist-venv"
+          "$RUNNER_TEMP/sdist-venv/bin/python" -m pip install rebuilt/*.whl
+          mkdir "$RUNNER_TEMP/source"
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/source" --strip-components=1
+          cd "$RUNNER_TEMP/source"
+          "$RUNNER_TEMP/sdist-venv/bin/python" -X faulthandler -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  verify:
+    needs: wheels
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14', '3.15']
+        platform:
+          - {runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: windows-2025, target: x86_64-pc-windows-msvc}
+    runs-on: ${{ matrix.platform.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheels-${{ matrix.platform.target }}-${{ matrix.python }}
+          path: dist
+      - name: Install wheel in a clean environment
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-venv"
+          if [ "$RUNNER_OS" = Windows ]; then
+            wheel_python="$RUNNER_TEMP/wheel-venv/Scripts/python.exe"
+          else
+            wheel_python="$RUNNER_TEMP/wheel-venv/bin/python"
+          fi
+          "$wheel_python" -m pip install --no-index dist/*.whl
+          echo "WHEEL_PYTHON=$wheel_python" >> "$GITHUB_ENV"
+          "$wheel_python" -c 'import pynapil; from pathlib import Path; import sys; assert Path(pynapil.__file__).is_relative_to(Path(sys.prefix)); assert pynapil.Object() is not None'
+      - name: Configure fixture compiler (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"C:\Program Files\LLVM\bin" >> $env:GITHUB_PATH'
+      - name: Test installed wheel
+        shell: bash
+        run: '"$WHEEL_PYTHON" -X faulthandler -m unittest discover -s tests -v'
+      - name: Test native packages against installed wheel
+        if: matrix.python == '3.12' && (matrix.platform.target == 'x86_64-unknown-linux-gnu' || runner.os == 'Windows' || matrix.platform.target == 'aarch64-apple-darwin')
+        shell: bash
+        run: '"$WHEEL_PYTHON" scripts/test_addons.py "$RUNNER_TEMP/addons" --test'
+
+  validate:
+    needs: [sdist, wheels, verify]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+      - run: python -m pip install twine packaging
+      - run: python scripts/check_dist.py dist --complete
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distributions
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: validate
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pynapil/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist
+      - name: Reject an already published version
+        shell: python
+        run: |
+          import pathlib, urllib.request, urllib.error
+          version = next(pathlib.Path('dist').glob('*.tar.gz')).name.removeprefix('pynapil-').removesuffix('.tar.gz')
+          try:
+              urllib.request.urlopen(f'https://pypi.org/pypi/pynapil/{version}/json', timeout=30)
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+          else:
+              raise SystemExit(f'Version {version} already exists on PyPI')
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: false
