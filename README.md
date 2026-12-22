@@ -21,6 +21,10 @@ Python objects.
 python -m pip install pynapil
 ```
 
+Pynapil is experimental and requires CPython 3.12 or later. If a wheel is not
+available for your system and Python version, see
+[building from source](#building-from-source).
+
 ## Quick start
 
 Install an npm package that ships a Node-API native binding. For example,
