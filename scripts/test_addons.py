@@ -15,6 +15,7 @@ from pathlib import Path
 
 
 def download(package, version, destination):
+    print(f"Fetching {package}@{version}", flush=True)
     with urllib.request.urlopen(
         f"https://registry.npmjs.org/{package}/{version}", timeout=60
     ) as response:
@@ -44,25 +45,14 @@ def main():
         "Darwin": f"darwin-{arch}",
         "Windows": f"win32-{arch}-msvc",
     }[system]
-    watcher_target = target.replace("-gnu", "-glibc")
     fixtures = {
         "CANVAS": (f"@napi-rs/canvas-{target}", "1.2.1", "skia.*.node"),
         "XXHASH": (f"@node-rs/xxhash-{target}", "1.7.8", "xxhash.*.node"),
         "BCRYPT": (f"@node-rs/bcrypt-{target}", "2.0.0", "bcrypt.*.node"),
         "SWC": (f"@swc/core-{target}", "1.16.32", "swc.*.node"),
-        "WATCHER": (f"@parcel/watcher-{watcher_target}", "2.6.0", "watcher.node"),
         "VECTOR": (f"@neplex/vectorizer-{target}", "0.1.0", "vectorizer.*.node"),
     }
     if system != "Windows":
-        fixtures["SERIALPORT"] = (
-            "@serialport/bindings-cpp",
-            "13.0.1",
-            (
-                "prebuilds/darwin-x64+arm64/*.node"
-                if system == "Darwin"
-                else f"prebuilds/linux-{arch}/*.glibc.node"
-            ),
-        )
         sharp_target = f"{'darwin' if system == 'Darwin' else 'linux'}-{arch}"
         fixtures["SHARP"] = (f"@img/sharp-{sharp_target}", "0.35.6", "lib/*.node")
         # sharp's binary expects the libvips package beside the sharp package.

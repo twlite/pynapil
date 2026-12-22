@@ -66,7 +66,8 @@ and aarch64, macOS x86_64 and arm64, and Windows x86_64. It checks npm archive
 integrity, downloads exact versions, and fails if an expected binary is absent.
 It does not execute npm installation scripts or require Node.js. The tests load
 the native exports directly. They do not run the packages' JavaScript wrappers.
-Windows excludes the Unix pseudoterminal and sharp fixtures. CI runs the complete
+The package suite covers addons with runnable examples. WebviewJS remains an
+interactive example rather than a CI GUI test. Windows excludes the sharp fixture. CI runs the complete
 configured set rather than making failures optional.
 
 The C fixtures on Windows require LLVM, a Visual Studio developer shell, and

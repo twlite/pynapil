@@ -36,8 +36,6 @@ load the `.node` files directly, without running their JavaScript wrappers.
 | `@node-rs/xxhash-linux-x64-gnu` | 1.7.8 | Hashing byte buffers to Number and BigInt |
 | `@node-rs/bcrypt-linux-x64-gnu` | 2.0.0 | Sync and async password hashing and verification |
 | `@swc/core-linux-x64-gnu` | 1.16.32 | Sync and concurrent async TypeScript transformation |
-| `@serialport/bindings-cpp` | 13.0.1 | Native `Poller` on a Unix pseudoterminal |
-| `@parcel/watcher-linux-x64-glibc` | 2.6.0 | Filesystem snapshots, event diffs, live subscription and unsubscription |
 | `@img/sharp-linux-x64` | 0.35.6 | Async PNG metadata extraction using its libvips dependency |
 | `@neplex/vectorizer-linux-x64-gnu` | 0.1.0 | Sync and async image tracing, optimization, streamed SVG callbacks, queued cancellation |
 
@@ -107,9 +105,8 @@ been exhaustively compared with libuv.
 
 This is a subset, not a replacement for every libuv API. Native socket/pipe
 creation, streams, filesystem requests and watchers, DNS, processes, signals,
-semaphores, and other unimplemented libuv symbols are not provided. The
-filesystem watcher package above uses its own native backend, not libuv
-filesystem watchers. Addons that import unsupported symbols will fail to load.
+semaphores, and other unimplemented libuv symbols are not provided. Addons that
+import unsupported symbols will fail to load.
 
 The loop and handle storage is only for Pynapil's ABI functions. Do not pass
 it to a separately linked libuv implementation or access its private fields.

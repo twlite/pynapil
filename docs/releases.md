@@ -50,8 +50,9 @@ Every wheel is installed in a fresh virtual environment on its matching runner
 and Python version. The fixture suite runs against the installed package.
 Package integration runs once per release on Linux x86_64, Windows x86_64, and
 macOS arm64. Missing configured fixtures fail the job. Windows currently tests
-the six packages with supported fixtures; SerialPort's pseudoterminal test and
-the sharp fixture run on Unix.
+the five packages with supported fixtures; the sharp fixture runs on Unix.
+Addon integration is limited to packages with runnable examples. WebviewJS
+remains an interactive example.
 
 Windows arm64 and musllinux are deferred until native runner verification and
 maintained addon fixtures are available. Their absence does not imply that a

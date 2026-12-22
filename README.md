@@ -218,8 +218,8 @@ in every case. Pynapil does not execute JavaScript, provide Node.js's standard
 library, or implement V8 internals. Addons that depend on those features or
 on JavaScript package wrappers may be incompatible.
 
-Integration tests cover native bindings for canvas, xxHash, bcrypt, SWC,
-SerialPort, Parcel watcher, sharp, and Vectorizer. See the
+Integration tests cover native bindings used by the examples: canvas, xxHash,
+bcrypt, SWC, sharp, and Vectorizer. See the
 [compatibility document](https://github.com/twlite/pynapil/blob/main/docs/compatibility.md)
 for tested versions, platform differences, and known limitations.
 

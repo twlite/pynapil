@@ -1,53 +1,47 @@
 # Examples
 
-Install Pynapil and download the pinned Linux x86-64 GNU native binaries:
+Install Pynapil, then install the examples' native addon dependencies from a
+checkout of the repository:
 
 ```sh
-python -m pip install .
+python -m pip install pynapil
+cd examples
 pnpm install
 ```
 
-The examples call the native exports directly. They do not load the JavaScript
-wrapper shipped with each npm package.
+Run the following commands from `examples/`. Each script finds its installed
+native binding without executing the package's JavaScript wrapper.
+
+Draw a scene and save it as `canvas.png`:
 
 ```sh
-python examples/canvas.py
-python examples/hash.py README.md
-python examples/bcrypt.py
+python canvas.py
 ```
 
-Transpile a TypeScript file:
+Hash a file, hash and verify a password, or transpile the built-in TypeScript sample:
 
 ```sh
-printf 'const answer: number = 42;\n' > /tmp/example.ts
-python examples/swc.py "$ADDONS/swc/package/swc.linux-x64-gnu.node" /tmp/example.ts
+python hash.py ../README.md
+python bcrypt.py
+python swc.py
 ```
 
-Watch a directory. Press Ctrl+C to unsubscribe:
+Read metadata from the canvas image using sharp, or trace it to SVG using Vectorizer:
 
 ```sh
-python examples/watch.py "$ADDONS/watcher/package/watcher.node" .
+python image_metadata.py canvas.png
+python vectorizer.py canvas.png canvas.svg
 ```
 
-Poll a pseudoterminal using SerialPort. No physical hardware is needed:
+Pass `--abort-after 0.1` to Vectorizer to request cancellation after 100 ms.
+Queued work can be cancelled, but a trace that has already started may finish.
+
+Open a desktop window with bidirectional Python/JavaScript messages:
 
 ```sh
-python examples/serial_poll.py "$ADDONS/serialport/package/prebuilds/linux-x64/@serialport+bindings-cpp.glibc.node"
+python webview.py
 ```
 
-Read metadata from the PNG produced by the canvas example. Sharp requires its
-own libvips shared library, supplied by the download script:
-
-```sh
-LD_LIBRARY_PATH="$ADDONS/vips/package/lib" \
-  python examples/image_metadata.py "$ADDONS/sharp/package/lib/sharp-linux-x64-0.35.6.node" canvas.png
-```
-
-Trace an image into an SVG with Vectorizer, then optimize the SVG:
-
-```sh
-python examples/vectorizer.py "$ADDONS/vectorizer/package/vectorizer.linux-x64-gnu.node" canvas.png canvas.svg
-```
-
-Pass `--abort-after 0.1` to request cancellation after 100 ms. The published
-addon can cancel queued work, but a trace that has already started may finish.
+WebviewJS requires a graphical desktop and its platform webview dependencies.
+Sharp uses the libvips library supplied with its platform package. Addons must
+have binaries compatible with the current operating system and architecture.
