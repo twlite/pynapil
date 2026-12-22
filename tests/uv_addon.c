@@ -5,6 +5,9 @@
 #include <unistd.h>
 #endif
 #include <uv.h>
+#ifdef __APPLE__
+#include <poll.h>
+#endif
 
 #define CHECK(call)                                                                                \
     do {                                                                                           \
@@ -389,6 +392,30 @@ static void standalone_timer(uv_timer_t* timer) {
     uv_close((uv_handle_t*)timer, NULL);
 }
 
+#ifdef __APPLE__
+static napi_value backend_fd(napi_env env, napi_callback_info info) {
+    (void)info;
+    uv_loop_t loop;
+    uv_async_t async;
+    CHECK(uv_loop_init(&loop));
+    int fd = uv_backend_fd(&loop);
+    if (fd < 0) abort();
+    CHECK(uv_async_init(&loop, &async, NULL));
+    CHECK(uv_async_send(&async));
+    struct pollfd descriptor = { .fd = fd, .events = POLLIN };
+    if (poll(&descriptor, 1, 1000) != 1 || !(descriptor.revents & POLLIN)) abort();
+    uv_run(&loop, UV_RUN_NOWAIT);
+    descriptor.revents = 0;
+    if (poll(&descriptor, 1, 0) != 0) abort();
+    uv_close((uv_handle_t*)&async, NULL);
+    CHECK(uv_run(&loop, UV_RUN_DEFAULT));
+    CHECK(uv_loop_close(&loop));
+    napi_value result;
+    CHECK(napi_get_boolean(env, true, &result));
+    return result;
+}
+#endif
+
 static napi_value standalone(napi_env env, napi_callback_info info) {
     (void)info;
     uv_loop_t loop;
@@ -415,6 +442,9 @@ NAPI_MODULE_INIT() {
         {"releaseWorkers", NULL, release_workers, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"phases", NULL, phases, NULL, NULL, NULL, napi_default_jsproperty, NULL},
         {"pipePoll", NULL, pipe_poll, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+#ifdef __APPLE__
+        {"backendFd", NULL, backend_fd, NULL, NULL, NULL, napi_default_jsproperty, NULL},
+#endif
         {"standalone", NULL, standalone, NULL, NULL, NULL, napi_default_jsproperty, NULL},
     };
     CHECK(

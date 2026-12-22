@@ -7,6 +7,8 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 mod platform;
+#[cfg(target_os = "macos")]
+mod backend;
 macro_rules! export {
     (fn $name:ident($($arg:ident : $ty:ty),* $(,)?) -> $ret:ty $body:block) => {
         #[unsafe(no_mangle)]
@@ -27,6 +29,8 @@ enum Callback {
 }
 
 struct Loop {
+    #[cfg(target_os = "macos")]
+    backend: Option<backend::Backend>,
     owner: ThreadId,
     env: usize,
     owned: bool,
@@ -95,6 +99,8 @@ impl Registry {
         self.loops.insert(
             address,
             Loop {
+                #[cfg(target_os = "macos")]
+                backend: backend::Backend::new().ok(),
                 owner: thread::current().id(),
                 env,
                 owned,
@@ -114,6 +120,15 @@ impl Registry {
             (*raw).active_reqs.count = 0;
             (*raw).stop_flag = 0;
         }
+    }
+
+    fn wake(&self, address: usize) {
+        #[cfg(target_os = "macos")]
+        if let Some(backend) = self.loops.get(&address).and_then(|l| l.backend.as_ref()) {
+            backend.wake();
+        }
+        let _ = address;
+        WAKE.notify_all();
     }
 
     fn alive(&self, address: usize) -> bool {
@@ -532,6 +547,10 @@ unsafe fn run_loop(address: usize, mode: uv_run_mode, host: bool) -> i32 {
                 }
             });
         }
+        #[cfg(target_os = "macos")]
+        if let Some(backend) = REGISTRY.lock().unwrap().loops[&address].backend.as_ref() {
+            backend.drain();
+        }
         run_phase(address, UV_ASYNC);
         run_work(address);
         run_phase(address, UV_POLL);
@@ -705,8 +724,14 @@ export!(
 );
 
 export!(
-    fn uv_backend_fd(_address: *const uv_loop_t) -> i32 {
-        -1
+    fn uv_backend_fd(address: *const uv_loop_t) -> i32 {
+        #[cfg(target_os = "macos")]
+        {
+            return REGISTRY.lock().unwrap().loops.get(&(address as usize))
+                .and_then(|l| l.backend.as_ref()).map_or(-1, |backend| backend.fd());
+        }
+        #[cfg(not(target_os = "macos"))]
+        { let _ = address; -1 }
     }
 );
 
@@ -784,6 +809,12 @@ export!(
         };
         if handle.closing || !registry.loops.get(&handle.loop_).is_some_and(owned) {
             return;
+        }
+        #[cfg(target_os = "macos")]
+        if handle.typ == UV_POLL && handle.active {
+            if let Some(backend) = registry.loops[&handle.loop_].backend.as_ref() {
+                let _ = backend.update(handle.fd, handle.events, 0);
+            }
         }
         let h = registry.handles.get_mut(&id).unwrap();
         h.closing = true;
@@ -960,7 +991,8 @@ export!(
             return UV_EINVAL;
         };
         handle.pending = true;
-        WAKE.notify_all();
+        let loop_ = handle.loop_;
+        registry.wake(loop_);
         0
     }
 );
@@ -969,6 +1001,17 @@ fn stop_handle(address: usize, typ: uv_handle_type) -> i32 {
     let mut registry = REGISTRY.lock().unwrap();
     if !registry.usable(address, typ) {
         return UV_EINVAL;
+    }
+    #[cfg(target_os = "macos")]
+    if typ == UV_POLL {
+        let h = registry.handles[&address];
+        if h.active {
+            if let Some(backend) = registry.loops[&h.loop_].backend.as_ref() {
+                if let Err(error) = backend.update(h.fd, h.events, 0) {
+                    return error;
+                }
+            }
+        }
     }
     let handle = registry.handles.get_mut(&address).unwrap();
     handle.active = false;
@@ -1209,6 +1252,15 @@ export!(
         {
             return UV_EINVAL;
         }
+        #[cfg(target_os = "macos")]
+        {
+            let h = registry.handles[&id];
+            if let Some(backend) = registry.loops[&h.loop_].backend.as_ref() {
+                if let Err(error) = backend.update(h.fd, if h.active { h.events } else { 0 }, events) {
+                    return error;
+                }
+            }
+        }
         let h = registry.handles.get_mut(&id).unwrap();
         h.events = events;
         h.callback = Callback::Poll(callback);
@@ -1295,7 +1347,7 @@ export!(
             let work = registry.work.get_mut(&id).unwrap();
             work.result = if callback.is_none() { UV_ECANCELED } else { 0 };
             work.state = WorkState::Ready;
-            WAKE.notify_all();
+            registry.wake(loop_);
         });
         0
     }
