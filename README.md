@@ -1,62 +1,82 @@
 # Pynapil
 
-Pynapil (Python Node-API Loader) (pronounced pineapple 🍍) loads Node-API native addons directly into CPython. It resolves the
-Node-API C symbols that a `.node` library imports and maps the values returned
-by its native functions to Python objects.
+**Load native Node-API addons directly in Python.**
 
-No Node.js process, JavaScript engine, libuv installation, or recompilation of
-the addon is required.
+Pynapil (Python Node-API Loader, pronounced "pineapple") is a CPython extension
+written in Rust. It implements the Node-API C ABI so that existing `.node`
+binaries can be loaded and called from Python without recompiling the addon.
+
+No Node.js process, JavaScript engine, or separate libuv installation is needed.
+Native functions, classes, callbacks, buffers, and promises are exposed as
+Python objects.
+
+[PyPI](https://pypi.org/project/pynapil/) ·
+[Python API](https://github.com/twlite/pynapil/blob/main/docs/python-api.md) ·
+[Compatibility](https://github.com/twlite/pynapil/blob/main/docs/compatibility.md) ·
+[Examples](https://github.com/twlite/pynapil/tree/main/examples)
 
 ## Installation
-
-Install a published release with:
 
 ```sh
 python -m pip install pynapil
 ```
 
-Release wheels target CPython 3.12 through 3.15 on Linux (glibc 2.28 or later,
-x86_64 and aarch64), macOS 11 or later (x86_64 and arm64), and Windows x86_64.
-They require no Rust, clang, Node.js, or separate libuv installation at runtime.
-An addon may require additional native libraries of its own. Free-threaded
-CPython builds, PyPy, and subinterpreters are unsupported.
+Pynapil is experimental and requires CPython 3.12 or later. The initial
+`0.0.0` release is a preview; prebuilt wheels are not yet available for every
+platform. If a wheel is not available for your system and Python version, see
+[building from source](#building-from-source).
 
-Before the first PyPI publication, or to develop Pynapil, build from source:
+## Quick start
+
+Install an npm package that ships a Node-API native binding. For example,
+[@node-rs/xxhash](https://www.npmjs.com/package/@node-rs/xxhash):
 
 ```sh
-git clone https://github.com/twlite/pynapil.git
-cd pynapil
-python -m pip install .
+npm install @node-rs/xxhash
 ```
 
-Source builds require Rust 1.85 or later, a platform C toolchain, and LLVM's
-libclang. See [development](docs/development.md) for platform setup and tests.
-
-## Usage
-
-`dlopen()` takes the path to a native addon and returns its exports. Functions
-and classes can be called directly, and native properties are available as
-Python attributes.
+Load its native binding from Python, from the same directory:
 
 ```python
-from pynapil import dlopen
+from pynapil import dlopen, find_binding
 
-addon = dlopen("./math.node")
-print(addon.add(20, 22))
+xxhash = dlopen(find_binding("@node-rs/xxhash"))
+
+print(f"{xxhash.xxh64(b'hello world'):016x}")
 ```
 
-For example, the native binding shipped by
-[`@napi-rs/canvas`](https://github.com/Brooooooklyn/canvas) exports
-`CanvasElement` as a constructor. Its `createCanvas()` helper belongs to the
-JavaScript package wrapper rather than the native library.
+`find_binding()` locates the binary matching your platform and architecture.
+`dlopen()` loads it and returns the addon's native exports. Functions and
+classes can be called directly, and properties are accessible as Python
+attributes or items.
+
+You can also load a binary directly:
+
+```python
+addon = dlopen("./addon.node")
+```
+
+The npm command is only used to obtain the native addon. Node.js is not needed
+when running the Python script. Addons execute native code with your process's
+privileges, so only load binaries you trust.
+
+## Drawing a canvas
+
+The native binding for [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas)
+exposes `CanvasElement` directly. Its JavaScript wrapper's `createCanvas()`
+helper is not part of the native exports.
+
+```sh
+npm install @napi-rs/canvas
+```
 
 ```python
 from pathlib import Path
-from pynapil import dlopen
+from pynapil import dlopen, find_binding
 
-canvas_mod = dlopen("./skia.linux-x64-gnu.node")
+mod = dlopen(find_binding("@napi-rs/canvas"))
 
-canvas = canvas_mod.CanvasElement(640, 480)
+canvas = mod.CanvasElement(640, 480)
 ctx = canvas.getContext("2d")
 
 ctx.fillStyle = "#ffcc33"
@@ -65,95 +85,88 @@ ctx.fillRect(0, 0, 640, 480)
 Path("canvas.png").write_bytes(bytes(canvas.encodeSync("png")))
 ```
 
-Native promises can be awaited from asyncio, or resolved synchronously using
-`.result()`.
-
-```python
-async def save_canvas():
-    png = await canvas.encode("png")
-    Path("canvas.png").write_bytes(bytes(png))
-```
-
-Native buffers and typed arrays implement Python's buffer protocol.
+Native buffers and typed arrays implement the Python buffer protocol. You can
+copy the data using `bytes()` or access its underlying memory using
+`memoryview()`.
 
 ```python
 pixels = ctx.getImageData(0, 0, 1, 1)
 assert list(memoryview(pixels.data)) == [255, 204, 51, 255]
 ```
 
-See [the Python API](docs/python-api.md) for argument conversion, constructors,
-callbacks, promises, and memory ownership.
+## Async functions and callbacks
 
-## Runtime lifecycle
-
-Load and call an addon on the same Python thread, preferably the main thread.
-Call `poll()` regularly for native callbacks and pending close callbacks. Awaiting
-a native promise or calling its `.result(timeout=...)` also pumps that thread's
-native loop. Pynapil does not keep Python running just because a native handle
-is referenced.
-
-GUI applications must finish their toolkit's close lifecycle before ending the
-pump. A disposed window does not necessarily mean its application has finished
-processing destruction events. See [the WebviewJS example](examples/webview.py).
-
-At interpreter exit, Pynapil stops thread-safe callbacks, runs cleanup hooks,
-drains worker completions and pending closes, and releases environment references.
-Native workers must eventually return and asynchronous cleanup hooks must remove
-themselves. Pynapil cannot safely force-terminate arbitrary native code. Addons
-loaded on another thread must be shut down on that thread before it exits.
-
-## Compatibility
-
-Pynapil exports all 155 stable C ABI symbols declared by Node-API version 10.
-The implementation covers values, properties, native functions and classes,
-references, scopes, exceptions, external data, buffers, typed arrays, promises,
-async work, thread-safe functions, and environment lifecycle hooks.
-
-The ABI inventory is not a claim of complete behavioral compatibility with
-Node.js. In particular, Pynapil does not execute JavaScript. Addons which use
-`napi_run_script()`, import V8 internals, or rely on the JavaScript side of an
-npm package may not work. There is no npm module loader.
-
-Pynapil implements the libuv addon ABI for timers, async notifications,
-worker requests, descriptor or socket readiness, and handle lifecycle. No libuv
-shared library is loaded.
-
-The integration tests load precompiled canvas, xxHash, bcrypt, SWC, SerialPort,
-Parcel watcher, sharp, and Vectorizer addons. See the [examples](examples/) for native image
-processing, SVG tracing with abort signals, TypeScript transpilation, hashing,
-file watching, and polling.
-
-See [compatibility](docs/compatibility.md) for the supported features and
-remaining differences, and [development](docs/development.md) for build and
-test instructions.
-
-## Security
-
-A Node-API addon is native executable code. Loading one gives it the same
-access to memory, files, and system resources as the Python process. Load
-only addons you trust. Pynapil does not provide a sandbox.
-
-## License
-
-MIT. The vendored Node-API and libuv headers remain under their original licenses.
-
-## Finding installed bindings
+Native promises can be awaited using asyncio, or resolved synchronously using
+`.result(timeout=...)`.
 
 ```python
-from pynapil import dlopen, find_binding
+import asyncio
 
-addon = dlopen(find_binding("@napi-rs/canvas"))
+async def save_canvas():
+    png = await canvas.encode("png")
+    Path("canvas.png").write_bytes(bytes(png))
+
+asyncio.run(save_canvas())
 ```
 
-Pass `cwd` to resolve relative to a project directory and `binding_name` to
-select a named binary. The resolver searches installed npm, pnpm and Yarn
-node_modules packages without executing JavaScript or downloading anything.
-Yarn Plug'n'Play is not supported. Missing or ambiguous bindings raise an
-exception. The native exports may differ from the package's JavaScript API.
+Python callables can also be passed to native functions. For callbacks that
+are not associated with a promise, call `poll()` on the addon's owner thread
+to dispatch pending work and drive Pynapil's libuv-compatible event loop.
 
-## Python entry points in npm packages
+Load and call addons on the same Python thread, preferably the main thread.
+Pynapil does not automatically keep the Python process alive while native
+handles are active. GUI applications must also finish their toolkit's close
+lifecycle before stopping the pump.
 
-Packages can opt into Python support using a Pynapil-specific manifest field:
+See the [Python API](https://github.com/twlite/pynapil/blob/main/docs/python-api.md)
+for callbacks, promises, memory ownership, abort signals, and scheduling.
+
+## Examples
+
+The repository includes examples using existing precompiled Node-API addons.
+No addon-specific Python extension needs to be compiled.
+
+| Example | Native package | What it does |
+| --- | --- | --- |
+| [Canvas](https://github.com/twlite/pynapil/blob/main/examples/canvas.py) | `@napi-rs/canvas` | Draw and export an image |
+| [Webview](https://github.com/twlite/pynapil/blob/main/examples/webview.py) | `@webviewjs/webview` | Open a native desktop window with bidirectional JavaScript/Python IPC |
+| [TypeScript](https://github.com/twlite/pynapil/blob/main/examples/swc.py) | `@swc/core` | Transpile TypeScript asynchronously |
+| [Hashing](https://github.com/twlite/pynapil/blob/main/examples/hash.py) | `@node-rs/xxhash` | Hash a file |
+| [Password hashing](https://github.com/twlite/pynapil/blob/main/examples/bcrypt.py) | `@node-rs/bcrypt` | Hash and verify passwords asynchronously |
+| [Image metadata](https://github.com/twlite/pynapil/blob/main/examples/image_metadata.py) | `sharp` | Read image metadata through a native callback |
+| [Vectorization](https://github.com/twlite/pynapil/blob/main/examples/vectorizer.py) | `@neplex/vectorizer` | Trace an image to SVG with optional cancellation |
+
+![Image rendered by the Pynapil canvas example](https://raw.githubusercontent.com/twlite/pynapil/main/examples/canvas.png)
+
+To run the examples, install Pynapil, then run the following from a checkout
+of the repository:
+
+```sh
+cd examples
+pnpm install
+python canvas.py
+python webview.py
+```
+
+Some addons have their own system library and platform requirements.
+
+## Resolving npm packages
+
+Pynapil resolves bindings installed by npm, pnpm, and Yarn using
+`node_modules`. Yarn Plug'n'Play is not supported.
+
+```python
+binding = find_binding("@napi-rs/canvas", cwd="./my-project")
+addon = dlopen(binding)
+```
+
+Use `binding_name` to select a specific binary when a package contains
+multiple bindings. Missing or ambiguous matches raise an exception.
+
+### Python entry points
+
+Packages can provide their own Python wrappers by declaring a Pynapil-specific
+`python` field in `package.json`:
 
 ```json
 {
@@ -167,6 +180,9 @@ Packages can opt into Python support using a Pynapil-specific manifest field:
 }
 ```
 
+Once the npm package is installed, its Python entry points can be imported
+using `require()`:
+
 ```python
 from pynapil import require
 
@@ -174,14 +190,93 @@ image = require("@example/image")
 filters = require("@example/image/filters")
 ```
 
-Install the npm package with your usual package manager. Pass `cwd` to
-resolve from another project. Python entry points must be package-relative
-.py files. Relative Python imports are supported, and entry points are
-cached by canonical path. Without a Python root entry point, require falls
-back to native binding discovery. Unlisted subpaths are rejected.
+Python entry points must be package-relative `.py` files. Relative imports
+are supported and modules are cached by canonical path. If no Python root
+entry point is defined, `require()` falls back to native binding discovery.
+Undeclared subpaths are rejected.
 
 This convention does not execute JavaScript or install Python dependencies.
-Only require trusted packages: Python wrappers and native addons execute
-with the current process privileges.
 
-Maintainers: see [release instructions](docs/releases.md) for validation and PyPI publishing.
+## Compatibility
+
+Pynapil exports all 155 stable C ABI symbols declared by Node-API version 10.
+It implements Python-backed values, native functions and classes, references,
+handle scopes, exceptions, buffers, typed arrays, promises, async work,
+thread-safe functions, and environment lifecycle hooks.
+
+It also implements a subset of the libuv ABI, including timers, async
+notifications, worker requests, descriptor or socket readiness, and handle
+lifecycle, without linking or loading libuv itself.
+
+Exporting a symbol does not guarantee that its behavior matches Node.js
+in every case. Pynapil does not execute JavaScript, provide Node.js's standard
+library, or implement V8 internals. Addons that depend on those features or
+on JavaScript package wrappers may be incompatible.
+
+Integration tests cover native bindings for canvas, xxHash, bcrypt, SWC,
+SerialPort, Parcel watcher, sharp, and Vectorizer. See the
+[compatibility document](https://github.com/twlite/pynapil/blob/main/docs/compatibility.md)
+for tested versions, platform differences, and known limitations.
+
+### Platform targets
+
+The release workflow targets version-specific CPython 3.12, 3.13, 3.14, and
+3.15 wheels for the following platforms:
+
+| OS | Architectures |
+| --- | --- |
+| Linux (glibc 2.28+) | x86_64, aarch64 |
+| macOS (11+) | x86_64, arm64 |
+| Windows | x86_64 |
+
+These are intended release targets, not a guarantee that every wheel has been
+published or verified. Check the
+[available files on PyPI](https://pypi.org/project/pynapil/#files)
+for the current release.
+
+Free-threaded CPython, PyPy, and subinterpreters are unsupported. Native addons
+must match the platform, architecture, and system ABI of the Python process.
+
+## Building from source
+
+Source builds require CPython 3.12 or later, Rust 1.85 or later, a platform C
+toolchain, and LLVM's libclang.
+
+```sh
+git clone https://github.com/twlite/pynapil.git
+cd pynapil
+python -m pip install .
+```
+
+Run the test suite:
+
+```sh
+python -X faulthandler -m unittest discover -s tests -v
+```
+
+See the [development guide](https://github.com/twlite/pynapil/blob/main/docs/development.md)
+for platform setup and real addon integration tests.
+
+## Documentation
+
+- [Python API](https://github.com/twlite/pynapil/blob/main/docs/python-api.md)
+- [Compatibility and limitations](https://github.com/twlite/pynapil/blob/main/docs/compatibility.md)
+- [Architecture](https://github.com/twlite/pynapil/blob/main/docs/architecture.md)
+- [Development](https://github.com/twlite/pynapil/blob/main/docs/development.md)
+- [Releasing](https://github.com/twlite/pynapil/blob/main/docs/releases.md)
+
+## Security
+
+Pynapil is not a sandbox. Native addons and Python entry points run with the
+same privileges as the Python process and can access its memory, files, and
+system resources. Only load code you trust.
+
+See [SECURITY.md](https://github.com/twlite/pynapil/blob/main/SECURITY.md)
+for vulnerability reporting.
+
+## License
+
+[MIT](https://github.com/twlite/pynapil/blob/main/LICENSE).
+The vendored Node-API and libuv headers retain their original licenses.
+See [third-party notices](https://github.com/twlite/pynapil/blob/main/THIRD_PARTY_NOTICES.txt)
+for dependency license information.
